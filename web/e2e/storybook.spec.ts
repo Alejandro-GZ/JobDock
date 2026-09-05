@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+
+async function audit(page: Page) {
+  const results = await new AxeBuilder({ page }).include("[data-story-surface]").include('[role="dialog"]').include('[role="alertdialog"]').include('[role="menu"]').include('[role="tooltip"]').analyze();
+  await test.info().attach("accessibility", { body: JSON.stringify(results, null, 2), contentType: "application/json" });
+  expect(results.violations.map(({ id, impact, nodes }) => ({ id, impact, nodes: nodes.map(node => ({ target: node.target, summary: node.failureSummary })) }))).toEqual([]);
+}
 
 // Discover every built story so new variants automatically join the smoke suite.
 const index = JSON.parse(readFileSync(new URL("../storybook-static/index.json", import.meta.url), "utf8")) as { entries: Record<string, { id: string; type: string }> };
@@ -23,7 +30,7 @@ test.beforeEach(async ({ page }, info) => {
 test.afterEach(async ({ page }) => { expect(failures.get(page)).toEqual([]); });
 
 async function open(page: Page, id: string, theme: string) {
-  await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=theme:${theme}`);
+  await page.goto(`/iframe.html?id=${id}&viewMode=story&a11yRunner=playwright&globals=theme:${theme}`);
   await expect(page.locator("[data-story-surface]")).toBeVisible();
   await expect(page.locator("html")).toHaveClass(new RegExp(theme));
   if (!id.endsWith("--loading")) await expect(page.locator("[data-story-surface] .animate-pulse")).toHaveCount(0);
@@ -36,12 +43,14 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
     if (entry.id === "widgets-datagridwidget--loading") {
       await expect(surface.locator(".animate-pulse")).toBeVisible();
       await expect(surface.getByRole("alert")).toHaveCount(0);
+      await audit(page);
       await page.screenshot({ path: info.outputPath("loading.png") });
       return;
     }
     if (entry.id === "widgets-datagridwidget--error") {
       await expect(surface.getByRole("alert")).toHaveText("Table data could not be loaded.");
       expect(expectedFailures.get(page)).toBe(1);
+      await audit(page);
       await page.screenshot({ path: info.outputPath("error.png") });
       return;
     }
@@ -53,6 +62,7 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
       await expect(surface.getByText(/^No compatible|^No projected|^No regression|^No SHAP|^No feature/)).toHaveCount(0);
     }
     if (entry.id === "widgets-datagridwidget--empty") await expect(surface.getByText("No matching rows.", { exact: true })).toBeVisible();
+    await audit(page);
     await page.screenshot({ path: info.outputPath(`${entry.id}.png`), fullPage: true });
   });
 }
@@ -85,6 +95,12 @@ for (const [id, trigger] of [["ui-dialog--default", "Configure widget"], ["ui-sh
     await open(page, id, info.project.name);
     await page.getByRole("button", { name: trigger, exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await audit(page);
+    const dialog = page.getByRole("dialog");
+    for (let index = 0; index < 8; index++) {
+      await page.keyboard.press(index < 4 ? "Tab" : "Shift+Tab");
+      await expect(dialog.locator(":focus")).toHaveCount(1);
+    }
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: trigger, exact: true })).toBeFocused();
@@ -95,4 +111,61 @@ test("SHAP switches visualization through Storybook args", async ({ page }, info
   await open(page, "widgets-shapsummarywidget--default", info.project.name);
   await page.getByRole("button", { name: "Beeswarm", exact: true }).click();
   await expect(page.getByRole("button", { name: "Global bar", exact: true })).toBeVisible();
+});
+
+
+test("Columns menu supports keyboard selection and focus restoration", async ({ page }, info) => {
+  await open(page, "widgets-datagridwidget--default", info.project.name);
+  const trigger = page.getByRole("button", { name: "Columns", exact: true });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const item = page.getByRole("menuitemcheckbox").first();
+  await expect(item).toBeFocused();
+  await expect(item).toBeChecked();
+  await audit(page);
+  await page.keyboard.press("Space");
+  await expect(item).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+test("Tooltip is available from keyboard focus", async ({ page }, info) => {
+  await open(page, "ui-tooltip--default", info.project.name);
+  await page.keyboard.press("Tab");
+  const trigger = page.getByRole("button", { name: "CPU allocation", exact: true });
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveText("Reserved CPU cores for this job");
+  await audit(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("Job actions menu is accessible when open", async ({ page }, info) => {
+  await open(page, "tables-jobtable--default", info.project.name);
+  const trigger = page.getByRole("button", { name: /^Actions for/ }).first();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Open details", exact: true })).toBeFocused();
+  await audit(page);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+test("Scrollable feature values and chart markers are keyboard reachable", async ({ page }, info) => {
+  await open(page, "widgets-featureimportancewidget--signed-with-long-labels", info.project.name);
+  await page.getByRole("button", { name: "Signed", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("region", { name: "Feature importance values" })).toBeFocused();
+  await open(page, "charts-timeserieschart--anomaly-points", info.project.name);
+  await page.getByRole("button", { name: /^Reset zoom/ }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Checkpoint Anomaly at step 30", exact: true })).toBeFocused();
+  await expect(page.getByText("Checkpoint · Anomaly at step 30", { exact: true })).toBeVisible();
+  await audit(page);
+});
+
+test("Progress exposes its numeric value to assistive technology", async ({ page }, info) => {
+  await open(page, "widgets-progresswidget--complete", info.project.name);
+  await expect(page.getByRole("progressbar", { name: "Global progress" })).toHaveAttribute("aria-valuenow", "100");
 });

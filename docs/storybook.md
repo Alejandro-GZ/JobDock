@@ -64,8 +64,9 @@ and console errors and API responses that escape MSW. Additional tests cover
 DataGrid filtering/pagination/sort, Dialog/Sheet focus restoration, and SHAP
 mode changes. Screenshots and failure traces are saved under
 `web/test-results/storybook/`. CI builds the catalog and runs these checks.
-This smoke suite does not replace point 1's visual regression references or
-point 4's planned accessibility audit.
+The suite also enforces [point 4's accessibility checks](accessibility.md),
+including axe audits and keyboard/focus interactions. It does not replace
+point 1's visual regression references.
 
 After upgrading MSW, regenerate its checked-in worker with
 `npx msw init .storybook/public --save` and rebuild the catalog.

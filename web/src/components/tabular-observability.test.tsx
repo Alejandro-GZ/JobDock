@@ -42,7 +42,7 @@ describe("tabular observability widgets",()=>{
     vi.mocked(api.table).mockResolvedValueOnce({...page,name:"roc",subtype:"roc",columns:[{name:"fpr",type:"number"},{name:"tpr",type:"number"},{name:"threshold",type:"number",nullable:true}],items:[{cursor:1,timestamp:"2026-08-24T12:00:00Z",values:{fpr:.2,tpr:.8,threshold:.6}}]});
     const widget:DashboardWidget={id:"roc",type:"roc_curve",size:{columns:6,rows:4},position:{x:0,y:0},sources:[{kind:"table",name:"roc"}]};
     view(<EvaluationCurveWidget jobID="job" attemptID="attempt" widget={widget}/>);
-    expect(await screen.findByLabelText("ROC curve")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "ROC curve" })).toBeTruthy();
     expect(screen.getByText("False-positive rate")).toBeTruthy();
   });
 

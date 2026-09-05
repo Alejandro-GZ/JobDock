@@ -21,8 +21,15 @@ Each completed point gets its own verified commit.
   cases and ML families. The catalog now has 64 stories including time series
   and anomaly markers. Verified locally: 42 fixture tests, 138 Storybook browser
   checks, TypeScript and Storybook build. Fixture/browser checks run in CI.
-- Next: point 4 — Storybook accessibility testing with `@storybook/addon-a11y`,
-  resolving critical/serious violations and documenting any local exceptions.
+- Point 4: implemented. Storybook accessibility addon and mandatory axe audits
+  across all 64 stories in both themes, with no rule exceptions. Fixed roles,
+  names, contrast, nested controls and numeric progress semantics; added keyboard
+  and focus tests. Verified: 148 Storybook checks, 56 UI baseline checks, offline
+  report, TypeScript and both builds. The 178-test unit suite had one ambiguous
+  selector after naming an SVG; its corrected six-test file passes on rerun.
+  See [accessibility.md](accessibility.md).
+- Next: point 5 — route-level lazy loading for the main views, with a shared
+  Suspense fallback and the primary Dashboard still loaded immediately.
 
-Points 4–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 5–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

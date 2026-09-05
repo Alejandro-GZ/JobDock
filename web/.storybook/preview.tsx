@@ -22,7 +22,16 @@ function StoryProviders({ theme, children }: { theme: "light" | "dark"; children
 const preview: Preview = {
   globalTypes: { theme: { description: "JobDock color theme", toolbar: { icon: "circlehollow", items: [...themes], dynamicTitle: true } } },
   initialGlobals: { theme: "light" },
-  parameters: { layout: "fullscreen", controls: { expanded: true } },
+  parameters: {
+    layout: "fullscreen", controls: { expanded: true },
+    a11y: {
+      test: "error",
+      context: { include: ["[data-story-surface]", '[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="tooltip"]'] },
+      // Playwright owns axe execution in E2E; two concurrent axe runs conflict.
+      // Interactive Storybook retains automatic scans and the Accessibility panel.
+      manual: new URLSearchParams(window.location.search).has("a11yRunner"),
+    },
+  },
   loaders: [mswLoader(async () => {
     const worker = setupWorker(...tableHandlers);
     await worker.start({ quiet: true, onUnhandledRequest(request, print) {
