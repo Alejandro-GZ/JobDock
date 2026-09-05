@@ -71,5 +71,9 @@ point 1's visual regression references.
 After upgrading MSW, regenerate its checked-in worker with
 `npx msw init .storybook/public --save` and rebuild the catalog.
 
+`Foundations/Motion` adds six interactive examples for the shared
+[animation conventions](motion.md). The preview uses the same MotionProvider
+as the app, and the browser suite checks normal and reduced-motion behavior.
+
 Configuration follows the official [React + Vite framework](https://storybook.js.org/docs/get-started/frameworks/react-vite)
 and [Vite builder](https://storybook.js.org/docs/builders/vite) documentation.

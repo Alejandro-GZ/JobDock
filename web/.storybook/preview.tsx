@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { mswLoader } from "msw-storybook-addon/csf3";
 import { setupWorker } from "msw/browser";
+import { MotionProvider } from "../src/components/motion-provider";
 import { ThemeProvider, useTheme } from "../src/components/theme-provider";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 import { tableHandlers } from "../src/stories/support/handlers";
@@ -16,20 +17,22 @@ function StoryProviders({ theme, children }: { theme: "light" | "dark"; children
   const { setTheme } = useTheme();
   useEffect(() => { setTheme(theme); }, [theme]);
   useEffect(() => () => client.clear(), [client]);
-  return <QueryClientProvider client={client}><TooltipProvider><MemoryRouter>{children}</MemoryRouter></TooltipProvider></QueryClientProvider>;
+  return <QueryClientProvider client={client}><TooltipProvider><MemoryRouter><MotionProvider>{children}</MotionProvider></MemoryRouter></TooltipProvider></QueryClientProvider>;
 }
 
 const preview: Preview = {
   globalTypes: { theme: { description: "JobDock color theme", toolbar: { icon: "circlehollow", items: [...themes], dynamicTitle: true } } },
-  initialGlobals: { theme: "light" },
+  initialGlobals: {
+    theme: "light",
+    // Playwright owns axe execution in E2E; concurrent addon scans conflict.
+    // Storybook 10 reads this setting from globals, not parameters.
+    a11y: { manual: new URLSearchParams(window.location.search).has("a11yRunner") },
+  },
   parameters: {
     layout: "fullscreen", controls: { expanded: true },
     a11y: {
       test: "error",
       context: { include: ["[data-story-surface]", '[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="tooltip"]'] },
-      // Playwright owns axe execution in E2E; two concurrent axe runs conflict.
-      // Interactive Storybook retains automatic scans and the Accessibility panel.
-      manual: new URLSearchParams(window.location.search).has("a11yRunner"),
     },
   },
   loaders: [mswLoader(async () => {

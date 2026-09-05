@@ -169,3 +169,49 @@ test("Progress exposes its numeric value to assistive technology", async ({ page
   await open(page, "widgets-progresswidget--complete", info.project.name);
   await expect(page.getByRole("progressbar", { name: "Global progress" })).toHaveAttribute("aria-valuenow", "100");
 });
+
+
+for (const preference of ["reduce", "no-preference"] as const) {
+  test(`Motion presets enter, remain interactive and exit (${preference})`, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: preference });
+    for (const variant of ["fade", "slide", "scale", "enter-exit", "panel"]) {
+      await open(page, `foundations-motion--${variant}`, info.project.name);
+      const toggle = page.getByRole("button", { name: "Toggle example", exact: true });
+      await toggle.click();
+      const example = page.getByRole("region", { name: "Animation example" });
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(example).toBeVisible();
+      await expect(example).toHaveCSS("opacity", "1");
+      if (preference === "reduce") await expect(example).toHaveCSS("transform", "none");
+      await page.getByRole("button", { name: "Count: 0", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Count: 1", exact: true })).toBeVisible();
+      await audit(page);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(page.getByRole("region", { name: "Animation example" })).toHaveCount(0);
+      await expect(page.locator('[aria-label="Animation example"]')).toHaveCount(0);
+      await expect(toggle).toBeFocused();
+    }
+  });
+
+  test(`Motion layout reorders while preserving content (${preference})`, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: preference });
+    await open(page, "foundations-motion--layout", info.project.name);
+    await page.getByRole("button", { name: "Reverse order" }).click();
+    await expect(page.getByRole("listitem")).toHaveText(["Gamma", "Beta", "Alpha"]);
+    if (preference === "reduce") await expect(page.getByRole("listitem").first()).toHaveCSS("transform", "none");
+    await audit(page);
+  });
+}
+
+test("Motion responds to preference changes without reloading", async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page, "foundations-motion--slide", info.project.name);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Toggle example" }).click();
+  const example = page.getByRole("region", { name: "Animation example" });
+  await expect(example).toHaveCSS("transform", "none");
+  await expect(example).toHaveCSS("opacity", "1");
+  await page.getByRole("button", { name: "Toggle example" }).click();
+  await expect(page.locator('[aria-label="Animation example"]')).toHaveCount(0);
+});

@@ -18,7 +18,8 @@ items requiring manual review, to the Playwright result.
 Both runners inspect the story surface and portaled dialogs, alert dialogs,
 menus and tooltips. Storybook uses automatic scans and `a11y.test: "error"`.
 The E2E URL sets `a11yRunner=playwright` to put only the addon's automatic runner
-in manual mode: Playwright runs the required audit after the content is ready.
+in manual mode through `initialGlobals.a11y.manual` (the Storybook 10 API):
+Playwright runs the required audit after the content is ready.
 This avoids overlapping axe runs; it does not skip rules, stories or failures.
 
 Browser interaction tests also verify keyboard selection in the columns menu,

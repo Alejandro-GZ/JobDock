@@ -41,8 +41,19 @@ Each completed point gets its own verified commit.
   falls from 222.76 to 17.15 kB. Verified: builds/types, 6 production route checks,
   56 unchanged UI cases, 23 component tests and the offline report. See
   [job-detail-loading.md](job-detail-loading.md).
-- Next: point 7 — introduce Motion and document shared animation conventions
-  and helpers, including reduced-motion support.
 
-Points 7–61 remain pending. CI execution on GitHub will be confirmed after push;
+## Phase 3 — Animation system
+
+- Point 7: implemented. Motion 13.2.0, shared provider, 150/220 ms timing,
+  layout spring and fade/slide/scale/layout/enter-exit/panel helpers. Reduced
+  motion responds to preference changes without reload. Six Storybook examples
+  and [animation conventions](motion.md) establish the standard for new work.
+  Verified: production and Storybook builds/types, 170 Storybook checks with
+  axe, 6 production route checks and 56 unchanged UI baseline cases. Also fixed
+  the Storybook 10 manual-audit setting to use globals, preventing concurrent
+  axe runs without disabling any rules. Entry grows by about 1.09 kB minified.
+- Next: point 8 — animate Overview's Pool Usage, Jobs and selected node/job
+  telemetry panels with the shared Motion conventions.
+
+Points 8–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
