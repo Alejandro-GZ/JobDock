@@ -59,6 +59,7 @@ function nodeAnchor(id: string): TopologyAnchor {
 function anchorFromRect(rect?: DOMRect): TopologyAnchor {
   if (!rect) return { x: window.innerWidth / 2, panelX: window.innerWidth / 2, y: window.innerHeight / 2, side: "top" };
   const side = rect.top > 190 ? "top" : "bottom";
-  const x = rect.left + rect.width / 2, margin = window.innerWidth >= 640 ? 320 : window.innerWidth / 2;
-  return { x, panelX: Math.max(margin, Math.min(window.innerWidth - margin, x)), y: side === "top" ? rect.top : rect.bottom, side };
+  const x = rect.left + rect.width / 2, halfPanel = Math.min(608, window.innerWidth - 32) / 2;
+  const leftInset = window.innerWidth >= 1024 ? 64 : 0;
+  return { x, panelX: Math.max(leftInset + halfPanel + 16, Math.min(window.innerWidth - halfPanel - 16, x)), y: side === "top" ? rect.top : rect.bottom, side };
 }

@@ -67,6 +67,7 @@ test("Job navigation, dialogs and dashboard", async ({ page }) => {
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("button", { name: "Templates", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Search templates" })).toBeVisible();
   await expect(page).toHaveScreenshot("dashboard-templates.png", { fullPage: true });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);

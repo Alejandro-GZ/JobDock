@@ -52,8 +52,16 @@ Each completed point gets its own verified commit.
   axe, 6 production route checks and 56 unchanged UI baseline cases. Also fixed
   the Storybook 10 manual-audit setting to use globals, preventing concurrent
   axe runs without disabling any rules. Entry grows by about 1.09 kB minified.
-- Next: point 8 — animate Overview's Pool Usage, Jobs and selected node/job
-  telemetry panels with the shared Motion conventions.
+- Point 8: implemented. Overview's Pool Usage, Jobs and selected node/job
+  telemetry use AnimatePresence, short vertical slides, fades and the shared
+  spring. Exiting panels become inert immediately; reduced motion is instant.
+  Telemetry now stays clear of the desktop sidebar. Verified: production build,
+  14 production browser checks and 2 topology tests. The UI baseline had 54
+  passes and two captures of the lazy template skeleton; waiting for the loaded
+  picker fixes the race, with all four affected device/theme cases passing on
+  rerun and no reference changes. See [Overview motion](overview-motion.md).
+- Next: point 9 — animate New Job's Execution, Resources and Environment &
+  placement transitions and progress indicator while retaining form state.
 
-Points 8–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 9–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
