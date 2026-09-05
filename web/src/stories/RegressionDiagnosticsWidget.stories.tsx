@@ -11,4 +11,5 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+export const SignedResiduals: Story = { args: { widget: widget("residual_plot", "regression-residuals") } };
 export const Residuals: Story = { args: { widget: widget("residual_plot", "prediction_vs_actual") } };

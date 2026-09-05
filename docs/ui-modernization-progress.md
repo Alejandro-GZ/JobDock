@@ -16,8 +16,13 @@ Each completed point gets its own verified commit.
 - Point 2: implemented. Storybook 10.6 with React + Vite, existing Tailwind/theme,
   39 stories covering 19 components, interactive MSW table mocks and a CI smoke
   suite for both themes. See [storybook.md](storybook.md).
-- Next: point 3 — reusable deterministic fixtures for loading/empty/error,
-  dataset sizes, edge cases and ML data families.
+- Point 3: implemented. Reusable typed fixtures under `web/src/test/fixtures`,
+  loading/empty/error states, 1–5,000 rows, labels/signs/missing/extreme/category
+  cases and ML families. The catalog now has 64 stories including time series
+  and anomaly markers. Verified locally: 42 fixture tests, 138 Storybook browser
+  checks, TypeScript and Storybook build. Fixture/browser checks run in CI.
+- Next: point 4 — Storybook accessibility testing with `@storybook/addon-a11y`,
+  resolving critical/serious violations and documenting any local exceptions.
 
-Points 3–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 4–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

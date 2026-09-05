@@ -1,8 +1,11 @@
-import { http, HttpResponse } from "msw";
-import { tables } from "./data";
+import { delay, http, HttpResponse } from "msw";
+import { fixtureError, tableFactories } from "@/test/fixtures";
 
-export const tableHandlers = [http.get("/api/v1/jobs/story-job/tables", ({ request }) => {
-  const params = new URL(request.url).searchParams, source = tables[params.get("name") ?? ""];
+export const tableHandlers = [http.get("/api/v1/jobs/story-job/tables", async ({ request }) => {
+  const params = new URL(request.url).searchParams, name = params.get("name") ?? "";
+  if (name === "fixture-loading") { await delay("infinite"); return HttpResponse.json({}); }
+  if (name === "fixture-error") return HttpResponse.json({ code: fixtureError.code, detail: fixtureError.detail }, { status: fixtureError.status });
+  const source = Object.hasOwn(tableFactories, name) ? tableFactories[name]() : undefined;
   if (!source) return HttpResponse.json({ detail: "Unknown Storybook table fixture" }, { status: 404 });
   let rows = [...source.items];
   for (const filter of params.getAll("filter")) {
@@ -16,5 +19,5 @@ export const tableHandlers = [http.get("/api/v1/jobs/story-job/tables", ({ reque
     return direction * String(av).localeCompare(String(bv));
   });
   const offset = Math.max(0, Number(params.get("offset") ?? 0)), limit = Math.max(1, Number(params.get("limit") ?? 50));
-  return HttpResponse.json({ ...source, total: rows.length, items: rows.slice(offset, offset + limit) });
+  return HttpResponse.json({ ...source, name, total: rows.length, items: rows.slice(offset, offset + limit) });
 })];

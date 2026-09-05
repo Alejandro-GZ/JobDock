@@ -8,6 +8,7 @@
     "build-storybook": "storybook build",
     "typecheck-storybook": "tsc -p .storybook/tsconfig.json",
     "test:e2e:storybook": "playwright test --config playwright.storybook.config.ts",
+    "test:fixtures": "vitest run src/test/fixtures/fixtures.test.ts",
     "dev": "vite",
     "build": "tsc -b && vite build && vite build --config vite.report.config.ts",
     "test": "vitest run",

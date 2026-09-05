@@ -15,7 +15,7 @@ container; resize the browser to inspect their responsive behavior.
 
 ## Catalog
 
-39 stories cover all 19 requested components:
+64 stories cover all 19 originally requested components plus TimeSeriesChart:
 
 - UI: Button, Badge, Dialog, Sheet, Tooltip.
 - Monitoring: ResourceGauge, HeartbeatIndicator.
@@ -31,8 +31,10 @@ donut chart, completed progress, resource pressure and disabled controls.
 
 ## Data and interactions
 
-Representative, typed examples live in `web/src/stories/support/data.ts`.
-The exhaustive reusable dataset/scenario matrix is the separate roadmap point 3.
+Reusable typed data lives in `web/src/test/fixtures/`; see its
+[fixture catalog](../web/src/test/fixtures/README.md) for sizes, edge cases,
+remote states and ML families. `src/stories/support/data.ts` keeps only the
+story widget builder and re-exports baseline examples.
 Pure widgets receive their real props; API-backed widgets use MSW's service
 worker and the real API/query code. `handlers.ts` implements table filtering,
 sorting and pagination. Unknown API requests fail instead of reaching a backend.
@@ -50,6 +52,7 @@ the preview; it is a component catalog, not the full application.
 
 ```sh
 npm run typecheck-storybook
+npm run test:fixtures
 npm run build-storybook
 npx playwright install chromium
 npm run test:e2e:storybook

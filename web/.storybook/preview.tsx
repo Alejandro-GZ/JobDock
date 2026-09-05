@@ -7,6 +7,7 @@ import { setupWorker } from "msw/browser";
 import { ThemeProvider, useTheme } from "../src/components/theme-provider";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 import { tableHandlers } from "../src/stories/support/handlers";
+import { themes } from "../src/test/fixtures/scenarios";
 import "../src/styles.css";
 import "./preview.css";
 
@@ -19,7 +20,7 @@ function StoryProviders({ theme, children }: { theme: "light" | "dark"; children
 }
 
 const preview: Preview = {
-  globalTypes: { theme: { description: "JobDock color theme", toolbar: { icon: "circlehollow", items: ["light", "dark"], dynamicTitle: true } } },
+  globalTypes: { theme: { description: "JobDock color theme", toolbar: { icon: "circlehollow", items: [...themes], dynamicTitle: true } } },
   initialGlobals: { theme: "light" },
   parameters: { layout: "fullscreen", controls: { expanded: true } },
   loaders: [mswLoader(async () => {

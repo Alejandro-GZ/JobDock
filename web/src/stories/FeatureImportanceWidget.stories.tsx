@@ -12,4 +12,4 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-
+export const SignedWithLongLabels: Story = { args: { widget: widget("feature_importance", "importance-signed") } };

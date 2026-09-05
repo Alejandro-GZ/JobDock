@@ -38,6 +38,8 @@ jobs:
         working-directory: web
       - run: npm run typecheck-storybook
         working-directory: web
+      - run: npm run test:fixtures
+        working-directory: web
       - run: npm run build-storybook
         working-directory: web
       - run: npm run test:e2e:storybook

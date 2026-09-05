@@ -12,4 +12,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+export const MediumDataset: Story = { args: { widget: widget("embedding_scatter", "projection-medium") } };
+export const SinglePoint: Story = { args: { widget: widget("embedding_scatter", "projection-single") } };
 export const Clusters: Story = { args: { widget: widget("cluster_scatter", "embedding_scatter") } };

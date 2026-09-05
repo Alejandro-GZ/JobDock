@@ -12,4 +12,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-
+export const Loading: Story = { args: { widget: widget("data_grid", "fixture-loading") } };
+export const Error: Story = { args: { widget: widget("data_grid", "fixture-error") } };
+export const Empty: Story = { args: { widget: widget("data_grid", "grid-empty") } };
+export const SinglePoint: Story = { args: { widget: widget("data_grid", "grid-single") } };
+export const SmallDataset: Story = { args: { widget: widget("data_grid", "grid-small") } };
+export const MediumDataset: Story = { args: { widget: widget("data_grid", "grid-medium") } };
+export const LargeDataset: Story = { args: { widget: widget("data_grid", "grid-large") } };
+export const LongLabels: Story = { args: { widget: widget("data_grid", "grid-long-labels") } };
+export const NegativeValues: Story = { args: { widget: widget("data_grid", "grid-negative") } };
+export const MissingValues: Story = { args: { widget: widget("data_grid", "grid-missing") } };
+export const ExtremeValues: Story = { args: { widget: widget("data_grid", "grid-extreme") } };
+export const HighCardinality: Story = { args: { widget: widget("data_grid", "grid-high-cardinality") } };

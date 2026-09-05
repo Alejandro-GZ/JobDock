@@ -13,3 +13,6 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const PrecisionRecall: Story = { args: { widget: widget("precision_recall_curve") } };
 export const Calibration: Story = { args: { widget: widget("calibration_curve") } };
+export const MultipleModels: Story = { args: { widget: { ...widget("roc_curve"), sources: [{ kind: "table", name: "roc-model-a" }, { kind: "table", name: "roc-model-b" }] } } };
+export const PRFixture: Story = { args: { widget: widget("precision_recall_curve", "pr-model-a") } };
+export const CalibrationFixture: Story = { args: { widget: widget("calibration_curve", "calibration-model-a") } };
