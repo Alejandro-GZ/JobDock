@@ -36,6 +36,27 @@ jobs:
         working-directory: web
       - run: npm run test:e2e:report
         working-directory: web
+  ui-baseline:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm, cache-dependency-path: web/package-lock.json}
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install chromium
+        working-directory: web
+      - run: npm run test:e2e:ui
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-baseline-results
+          path: |
+            web/playwright-report
+            web/test-results/ui
+          retention-days: 14
   sdk:
     runs-on: ubuntu-latest
     steps:

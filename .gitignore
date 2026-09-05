@@ -21,3 +21,5 @@ __pycache__/
 .cache/
 .e2e/
 .tmp/
+web/test-results/
+web/playwright-report/

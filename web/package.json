@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build && vite build --config vite.report.config.ts",
     "test": "vitest run",
     "test:e2e:report": "playwright test e2e/dashboard-report.spec.ts",
+    "test:e2e:ui": "playwright test --config playwright.ui.config.ts",
+    "test:e2e:ui:update": "playwright test --config playwright.ui.config.ts --update-snapshots",
     "lint": "tsc -b --pretty false"
   },
   "dependencies": {
