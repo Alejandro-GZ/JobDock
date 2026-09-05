@@ -36,8 +36,13 @@ Each completed point gets its own verified commit.
   503.30 kB (261.51 to 160.43 kB gzip). Verified: production builds, 4 production
   route checks, 56 unchanged UI baseline cases and 2 App tests. See
   [route-loading.md](route-loading.md).
-- Next: point 6 — defer heavy components within Job Detail so opening the view
-  does not immediately download the full widget catalog.
+- Point 6: implemented. Metrics loads on tab activation, templates on first
+  opening, and 12 heavy renderers on widget use. Job Detail's own route chunk
+  falls from 222.76 to 17.15 kB. Verified: builds/types, 6 production route checks,
+  56 unchanged UI cases, 23 component tests and the offline report. See
+  [job-detail-loading.md](job-detail-loading.md).
+- Next: point 7 — introduce Motion and document shared animation conventions
+  and helpers, including reduced-motion support.
 
-Points 6–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 7–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

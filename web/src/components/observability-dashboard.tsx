@@ -1,22 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Eraser, GripVertical, Maximize2, PaintBucket, Paintbrush, Plus, Settings2, Terminal, Trash2, TriangleAlert } from "lucide-react";
 import { createContext, useContext } from "react";
 import { ConfusionMatrixWidget } from "@/components/confusion-matrix-widget";
-import { DistributionWidget } from "@/components/distribution-widget";
 import { DataGridWidget } from "@/components/data-grid-widget";
-import { EvaluationCurveWidget } from "@/components/evaluation-curve-widget";
-import { FeatureImportanceWidget } from "@/components/feature-importance-widget";
-import { LiveLogs, type StreamName } from "@/components/live-logs";
-import { HeatmapWidget } from "@/components/heatmap-widget";
-import { ObservationPlot } from "@/components/observation-plot";
-import { PartialDependenceWidget } from "@/components/partial-dependence-widget";
+import type { StreamName } from "@/components/live-logs";
 import { ProgressWidget } from "@/components/progress-widget";
-import { ProjectionScatterWidget } from "@/components/projection-scatter-widget";
-import { RegressionDiagnosticsWidget } from "@/components/regression-diagnostics-widget";
 import { ScalarSummaryWidget } from "@/components/scalar-summary-widget";
-import { ShapSummaryWidget } from "@/components/shap-summary-widget";
-import { StarPlot } from "@/components/star-plot";
-import { TabularChartWidget } from "@/components/tabular-chart-widget";
 import { type ChartMarker } from "@/components/time-series-chart";
 import { WidgetAppearanceEditor } from "@/components/widget-appearance-editor";
 import { Button } from "@/components/ui/button";
@@ -29,6 +18,19 @@ import { dashboardPalettes, effectiveColors, gradientFromColor, gradientFromColo
 import { widgetIcons } from "@/lib/widget-icons";
 import type { SeriesPoint } from "@/lib/series";
 import type { DistributionObservation, MatrixObservation, ObservableSourceDescriptor, ProgressState } from "@/types";
+const DistributionWidget = lazy(() => import("@/components/distribution-widget").then(module => ({ default: module.DistributionWidget })));
+const EvaluationCurveWidget = lazy(() => import("@/components/evaluation-curve-widget").then(module => ({ default: module.EvaluationCurveWidget })));
+const FeatureImportanceWidget = lazy(() => import("@/components/feature-importance-widget").then(module => ({ default: module.FeatureImportanceWidget })));
+const HeatmapWidget = lazy(() => import("@/components/heatmap-widget").then(module => ({ default: module.HeatmapWidget })));
+const ObservationPlot = lazy(() => import("@/components/observation-plot").then(module => ({ default: module.ObservationPlot })));
+const PartialDependenceWidget = lazy(() => import("@/components/partial-dependence-widget").then(module => ({ default: module.PartialDependenceWidget })));
+const ProjectionScatterWidget = lazy(() => import("@/components/projection-scatter-widget").then(module => ({ default: module.ProjectionScatterWidget })));
+const RegressionDiagnosticsWidget = lazy(() => import("@/components/regression-diagnostics-widget").then(module => ({ default: module.RegressionDiagnosticsWidget })));
+const ShapSummaryWidget = lazy(() => import("@/components/shap-summary-widget").then(module => ({ default: module.ShapSummaryWidget })));
+const StarPlot = lazy(() => import("@/components/star-plot").then(module => ({ default: module.StarPlot })));
+const TabularChartWidget = lazy(() => import("@/components/tabular-chart-widget").then(module => ({ default: module.TabularChartWidget })));
+const LiveLogs = lazy(() => import("@/components/live-logs").then(module => ({ default: module.LiveLogs })));
+
 export type NumericWidgetSource = {
     kind: "metric" | "resource";
     name: string;
@@ -163,7 +165,11 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
     </div>}
   </section></DashboardAppearanceContext.Provider>;
 }
-function DashboardWidgetView({ jobID, attemptID, widget, numericSources, sourceOptions, progress, matrices, distributions, markers, onUpdate }: {
+function DashboardWidgetView(props: ComponentProps<typeof LoadedDashboardWidget>) {
+  return <Suspense fallback={<div role="status" aria-label="Loading widget" className="h-full min-h-16 rounded-md border bg-muted/30 motion-safe:animate-pulse"><span className="sr-only">Loading widget…</span></div>}><LoadedDashboardWidget {...props}/></Suspense>;
+}
+
+function LoadedDashboardWidget({ jobID, attemptID, widget, numericSources, sourceOptions, progress, matrices, distributions, markers, onUpdate }: {
     jobID: string;
     attemptID: string;
     widget: DashboardWidget;

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, LayoutTemplate, Pencil, Plus, Star, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api";
-import { DashboardTemplatePicker } from "@/components/dashboard-template-picker";
+import { DeferredTemplatePicker as DashboardTemplatePicker } from "@/components/deferred-template-picker";
 import { ObservabilityDashboard, type NumericWidgetSource } from "@/components/observability-dashboard";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";

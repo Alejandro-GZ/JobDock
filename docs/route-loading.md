@@ -19,8 +19,9 @@ Local production build compared with point 4:
 
 These are entry-file sizes, not total Overview traffic. Shared runtime code
 remains eager and Overview still loads its existing topology chunk. Vite still
-warns about the entry exceeding 500 kB. JobDetail's 222.76 kB route chunk still
-contains its heavy components; deferring those is point 6.
+warns about the entry exceeding 500 kB. At point 5, JobDetail's 222.76 kB route
+chunk included its heavy components; [point 6](job-detail-loading.md) now
+separates them further.
 
 Run from `web/`:
 

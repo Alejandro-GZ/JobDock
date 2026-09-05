@@ -12,6 +12,6 @@ export default defineConfig({
     outDir: "dist/report",
     cssCodeSplit: false,
     lib: { entry: path.resolve(__dirname, "src/report-runtime.tsx"), formats: ["iife"], name: "JobDockReport", fileName: () => "report.js" },
-    rollupOptions: { output: { assetFileNames: asset => asset.name?.endsWith(".css") ? "report.css" : "[name][extname]" } },
+    rollupOptions: { output: { inlineDynamicImports: true, assetFileNames: asset => asset.name?.endsWith(".css") ? "report.css" : "[name][extname]" } },
   },
 });

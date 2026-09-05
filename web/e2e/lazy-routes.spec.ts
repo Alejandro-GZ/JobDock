@@ -10,6 +10,12 @@ const chunks = views.map(view => {
   return `/assets/${file}`;
 });
 
+function componentChunk(name: string) {
+  const file = assets.find(file => new RegExp(`^${name}-[^.]+\\.js$`).test(file));
+  if (!file) throw new Error(`Missing deferred component chunk: ${name}`);
+  return `/assets/${file}`;
+}
+
 test.beforeEach(async ({ page }, info) => {
   await page.emulateMedia({ colorScheme: info.project.name as "light" | "dark", reducedMotion: "reduce" });
 });
@@ -54,6 +60,49 @@ test("A direct lazy route loads on refresh", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Training", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Training", exact: true })).toBeVisible();
+  expect(unexpected).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Job Detail loads metrics and templates only when requested", async ({ page }) => {
+  const unexpected = await installFixtures(page), errors: string[] = [], requested = new Set<string>();
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("request", request => requested.add(new URL(request.url()).pathname));
+  const metrics = componentChunk("metrics-panel"), templates = componentChunk("dashboard-template-picker");
+  const widgets = ["evaluation-curve-widget", "shap-summary-widget", "projection-scatter-widget", "live-logs", "observation-plot"].map(componentChunk);
+  await page.goto("/jobs/job-1");
+  await expect(page.getByRole("heading", { name: "Allocated resources" })).toBeVisible();
+  expect([metrics, templates, ...widgets].filter(chunk => requested.has(chunk))).toEqual([]);
+
+  let releaseMetrics!: () => void;
+  const metricsGate = new Promise<void>(resolve => { releaseMetrics = resolve; });
+  await page.route(`**${metrics}`, async route => { await metricsGate; await route.continue(); });
+  try {
+    await page.getByRole("tab", { name: "Metrics", exact: true }).click();
+    await expect(page.getByRole("status", { name: "Loading page", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Training", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Overview", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Allocated resources" })).toBeVisible();
+    await page.getByRole("tab", { name: "Metrics", exact: true }).click();
+  } finally { releaseMetrics(); }
+  await expect(page.getByRole("cell", { name: "cat", exact: true })).toBeVisible();
+  expect([templates, ...widgets].filter(chunk => requested.has(chunk))).toEqual([]);
+
+  let releaseTemplates!: () => void;
+  const templateGate = new Promise<void>(resolve => { releaseTemplates = resolve; });
+  await page.route(`**${templates}`, async route => { await templateGate; await route.continue(); });
+  try {
+    await page.getByRole("button", { name: "Templates", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText("Loading available templates");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally { releaseTemplates(); }
+  await page.getByRole("button", { name: "Templates", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByText("Loading available templates…", { exact: true })).toHaveCount(0);
+  expect(requested.has(templates)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("cell", { name: "cat", exact: true })).toBeVisible();
   expect(unexpected).toEqual([]);
   expect(errors).toEqual([]);
 });

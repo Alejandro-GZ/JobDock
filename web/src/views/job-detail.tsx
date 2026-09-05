@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Cpu, Download, FileDown, HardDrive, History, LayoutTemplate, Package, PencilRuler, RotateCcw, Server, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api";
-import { MetricsPanel } from "@/components/metrics-panel";
+import { RouteLoading } from "@/components/route-loading";
 import { ResourceGauge } from "@/components/resource-gauge";
 import { StatusBadge } from "@/components/status-badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -18,6 +18,8 @@ import { markJobSeen } from "@/lib/seen-jobs";
 import { seriesQuery } from "@/lib/series";
 import { formatBytes, relative } from "@/lib/utils";
 import type { Job, JobAttempt, Node, User } from "@/types";
+
+const MetricsPanel = lazy(() => import("@/components/metrics-panel").then(module => ({ default: module.MetricsPanel })));
 
 const terminal = new Set(["SUCCEEDED", "FAILED", "CANCELLED", "DELETED"]);
 const rerunnable = new Set(["SUCCEEDED", "FAILED", "CANCELLED"]);
@@ -58,7 +60,7 @@ export function JobDetail({ user }: { user: User }) {
     </div>
 
     <TabsContent value="overview" className="min-h-0 flex-1 overflow-auto"><AttemptOverview job={current} selected={selectedAttempt} node={assignedNode} buildID={build.data?buildID:undefined} buildName={build.data?.name} onStop={()=>stop.mutate()} onRerun={()=>rerun.mutate()} stopping={stop.isPending} rerunning={rerun.isPending}/></TabsContent>
-    <TabsContent value="metrics" className="mt-0 min-h-0 flex-1 lg:-ml-10">{attemptJob&&selectedAttempt&&<MetricsPanel job={attemptJob} editMode={editingDashboard} templateOpen={templateOpen} onTemplateOpenChange={setTemplateOpen} reportOpen={reportOpen} onReportOpenChange={setReportOpen}/>}</TabsContent>
+    <TabsContent value="metrics" className="mt-0 min-h-0 flex-1 lg:-ml-10">{activeTab==="metrics"&&attemptJob&&selectedAttempt&&<Suspense fallback={<RouteLoading/>}><MetricsPanel job={attemptJob} editMode={editingDashboard} templateOpen={templateOpen} onTemplateOpenChange={setTemplateOpen} reportOpen={reportOpen} onReportOpenChange={setReportOpen}/></Suspense>}</TabsContent>
     <TabsContent value="misc" className="min-h-0 flex-1 overflow-auto"><MiscPanel job={current} attempt={selectedAttempt} query={exportQuery} onDelete={()=>remove.mutate()} deleting={remove.isPending}/></TabsContent>
     <AttemptHistoryDialog attempts={attempts.data??[]} open={historyOpen} onOpenChange={setHistoryOpen} onSelect={attempt=>{setSelectedAttemptID(attempt.id);setHistoryOpen(false)}}/>
   </Tabs>;
