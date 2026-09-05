@@ -1,0 +1,20 @@
+import { http, HttpResponse } from "msw";
+import { tables } from "./data";
+
+export const tableHandlers = [http.get("/api/v1/jobs/story-job/tables", ({ request }) => {
+  const params = new URL(request.url).searchParams, source = tables[params.get("name") ?? ""];
+  if (!source) return HttpResponse.json({ detail: "Unknown Storybook table fixture" }, { status: 404 });
+  let rows = [...source.items];
+  for (const filter of params.getAll("filter")) {
+    const separator = filter.indexOf("="), key = filter.slice(0, separator), value = filter.slice(separator + 1).toLowerCase();
+    rows = rows.filter(row => String(row.values[key] ?? "").toLowerCase().includes(value));
+  }
+  const sort = params.get("sort"), direction = params.get("order") === "desc" ? -1 : 1;
+  if (sort) rows.sort((a, b) => {
+    const av = a.values[sort], bv = b.values[sort];
+    if (typeof av === "number" && typeof bv === "number") return direction * (params.get("absolute") === "true" ? Math.abs(av) - Math.abs(bv) : av - bv);
+    return direction * String(av).localeCompare(String(bv));
+  });
+  const offset = Math.max(0, Number(params.get("offset") ?? 0)), limit = Math.max(1, Number(params.get("limit") ?? 50));
+  return HttpResponse.json({ ...source, total: rows.length, items: rows.slice(offset, offset + limit) });
+})];

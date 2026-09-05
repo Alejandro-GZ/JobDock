@@ -36,6 +36,18 @@ jobs:
         working-directory: web
       - run: npm run test:e2e:report
         working-directory: web
+      - run: npm run typecheck-storybook
+        working-directory: web
+      - run: npm run build-storybook
+        working-directory: web
+      - run: npm run test:e2e:storybook
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: storybook-test-results
+          path: web/test-results/storybook
+          retention-days: 14
   ui-baseline:
     runs-on: windows-2022
     timeout-minutes: 15

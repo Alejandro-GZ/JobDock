@@ -1,0 +1,34 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { Preview } from "@storybook/react-vite";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { mswLoader } from "msw-storybook-addon/csf3";
+import { setupWorker } from "msw/browser";
+import { ThemeProvider, useTheme } from "../src/components/theme-provider";
+import { TooltipProvider } from "../src/components/ui/tooltip";
+import { tableHandlers } from "../src/stories/support/handlers";
+import "../src/styles.css";
+import "./preview.css";
+
+function StoryProviders({ theme, children }: { theme: "light" | "dark"; children: ReactNode }) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }));
+  const { setTheme } = useTheme();
+  useEffect(() => { setTheme(theme); }, [theme]);
+  useEffect(() => () => client.clear(), [client]);
+  return <QueryClientProvider client={client}><TooltipProvider><MemoryRouter>{children}</MemoryRouter></TooltipProvider></QueryClientProvider>;
+}
+
+const preview: Preview = {
+  globalTypes: { theme: { description: "JobDock color theme", toolbar: { icon: "circlehollow", items: ["light", "dark"], dynamicTitle: true } } },
+  initialGlobals: { theme: "light" },
+  parameters: { layout: "fullscreen", controls: { expanded: true } },
+  loaders: [mswLoader(async () => {
+    const worker = setupWorker(...tableHandlers);
+    await worker.start({ quiet: true, onUnhandledRequest(request, print) {
+      if (new URL(request.url).pathname.startsWith("/api/")) print.error();
+    } });
+    return worker;
+  })],
+  decorators: [(Story, context) => <ThemeProvider><StoryProviders key={context.id} theme={context.globals.theme === "dark" ? "dark" : "light"}><main data-story-surface className="min-h-screen bg-background p-6 text-foreground"><div style={{ width: "100%", maxWidth: 1100, height: context.parameters.widget ? 420 : undefined }}><Story /></div></main></StoryProviders></ThemeProvider>],
+};
+export default preview;

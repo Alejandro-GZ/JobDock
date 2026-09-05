@@ -10,8 +10,14 @@ Each completed point gets its own verified commit.
   desktop/mobile and light/dark, deterministic API fixtures, runtime error checks
   and a dedicated CI job. See [ui-baseline.md](ui-baseline.md) for coverage,
   limitations and commands. `npm run lint` and the UI suite pass locally.
-- Next: phase 1, point 2 — Storybook for React + Vite, existing theme/styles,
-  and stories for primitives, tables and the main visualization widgets.
 
-Points 2–61 remain pending. CI execution on GitHub will be confirmed after push;
+## Phase 1 — Component tooling
+
+- Point 2: implemented. Storybook 10.6 with React + Vite, existing Tailwind/theme,
+  39 stories covering 19 components, interactive MSW table mocks and a CI smoke
+  suite for both themes. See [storybook.md](storybook.md).
+- Next: point 3 — reusable deterministic fixtures for loading/empty/error,
+  dataset sizes, edge cases and ML data families.
+
+Points 3–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

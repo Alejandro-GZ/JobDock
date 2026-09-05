@@ -1,0 +1,3 @@
+/* Storybook scaffolding only; production styles and fonts come from styles.css. */
+html, body, #storybook-root { min-height: 100%; }
+body { margin: 0; }
