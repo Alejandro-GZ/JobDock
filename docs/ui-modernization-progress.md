@@ -67,8 +67,16 @@ Each completed point gets its own verified commit.
   Verified: production/report builds, 8 new production browser checks, 8 existing
   New Job baseline cases without reference changes and 3 unit tests. See
   [New Job motion](new-job-motion.md).
-- Next: point 10 — animate Dashboard editor widget layout changes after insert,
-  delete, resize, reorder and template changes, without interfering with dragging.
+- Point 10: implemented. Dashboard editor tiles use the shared layout spring
+  and insertion/removal fades; popLayout frees grid cells during exits. Native
+  drag and pointer resize disable animation across the grid, with immediate
+  previews and normal animation restored at completion. Reduced motion and
+  non-editing views remain immediate. Verified: builds/types, 22 component
+  tests, 4 production browser checks, 4 unchanged baseline cases and the offline
+  report. See [Dashboard layout motion](dashboard-layout-motion.md), including
+  the measured standalone-report bundle increase from the shared component.
+- Next: point 11 — evaluate and integrate useful Motion Primitives, prioritizing
+  animated dialogs and popovers on real JobDock surfaces.
 
-Points 10–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 11–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

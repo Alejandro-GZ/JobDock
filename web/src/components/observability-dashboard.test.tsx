@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { beforeEach as setupMotion } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ beforeAll(() => Object.defineProperties(HTMLElement.prototype, {
     setPointerCapture: { configurable: true, value: () => undefined },
     scrollIntoView: { configurable: true, value: () => undefined },
 }));
+setupMotion(() => vi.stubGlobal("matchMedia", () => ({matches:true,addEventListener(){},removeEventListener(){}})));
 describe("ObservabilityDashboard", () => {
     afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
     it("keeps layout controls in edit mode and adds widgets by dropping from the library", async () => {

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { beforeEach as setupMotion } from "vitest";
 
 import { useState } from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -21,6 +22,7 @@ const template:DashboardTemplate={id:"training",name:"Training",description:"Sem
 const previous:DashboardWidget[]=[{id:"previous",type:"logs",size:{columns:12,rows:6},position:{x:0,y:0},sources:[{kind:"log",name:"stdout"}]}];
 const applied:DashboardWidget[]=[{id:"loss",type:"lineplot",size:{columns:12,rows:4},position:{x:0,y:0},sources:[{kind:"metric",name:"objective_b"}]}];
 
+setupMotion(() => vi.stubGlobal("matchMedia", () => ({matches:true,addEventListener(){},removeEventListener(){}})));
 describe("DashboardTemplatePicker",()=>{
   beforeEach(()=>{
     vi.spyOn(api,"metricCatalog").mockResolvedValue([{name:"objective_b",type:"metric",unit:"loss",declared:true,observed:true}]);

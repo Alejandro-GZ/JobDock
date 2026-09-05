@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { beforeEach as setupMotion } from "vitest";
 
 import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -28,6 +29,7 @@ class FakeEventSource {
 
 const job:Job={id:"job",owner_id:"owner",attempt_id:"attempt",status:"RUNNING",desired_status:"RUNNING",observed_status:"RUNNING",created_at:"2026-08-12T10:00:00Z",started_at:"2026-08-12T10:00:00Z",version:1,spec:{name:"live",image:"alpine",command:[],environment:{},secret_refs:[],resources:{cpu_millis:1000,memory_bytes:1024,gpu:{count:0,min_vram_bytes:0}},labels:{},node_selector:{}}};
 
+setupMotion(() => vi.stubGlobal("matchMedia", () => ({matches:true,addEventListener(){},removeEventListener(){}})));
 describe("MetricsPanel live updates",()=>{
   afterEach(()=>{cleanup();vi.unstubAllGlobals()});
   it("merges an SSE delta without requesting history again",async()=>{

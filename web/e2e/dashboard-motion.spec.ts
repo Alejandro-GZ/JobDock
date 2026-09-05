@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+import { installFixtures, now } from "./ui-fixtures";
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(`Dashboard layout operations (${reducedMotion})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.emulateMedia({ reducedMotion });
+    const unexpected = await installFixtures(page), errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    let saved = { id: "dashboard-1", name: "Motion dashboard", sort_order: 0, is_default: true, created_at: now, updated_at: now, schema_version: 1, widgets: ["first", "second"].map((id, index) => ({ id, type: "kpi", grid_columns: 12, size: { columns: 6, rows: 4 }, position: { x: index * 6, y: 0 }, sources: [] })) };
+    await page.route("**/api/v1/jobs/job-1/dashboards/dashboard-1", async route => {
+      if (route.request().method() === "PUT") saved = { ...saved, ...route.request().postDataJSON() };
+      await route.fulfill({ json: saved });
+    });
+    await page.goto("/jobs/job-1");
+    await page.getByRole("tab", { name: "Metrics", exact: true }).click();
+    await page.getByRole("button", { name: "Edit dashboard", exact: true }).click();
+    const tiles = page.locator("[data-widget-id]"), first = page.locator('[data-widget-id="first"]');
+    await expect(tiles).toHaveCount(2);
+    const enabled = reducedMotion === "reduce" ? "disabled" : "enabled";
+    await expect(first).toHaveAttribute("data-layout-motion", enabled);
+    const transfer = await page.evaluateHandle(() => new DataTransfer());
+    await page.locator('[data-widget-id="second"] section').dispatchEvent("dragstart", { dataTransfer: transfer });
+    await expect(first).toHaveAttribute("data-layout-motion", "disabled");
+    await first.dispatchEvent("dragover", { dataTransfer: transfer });
+    await expect(tiles.first()).toHaveAttribute("data-widget-id", "second");
+    await expect(first).toHaveCSS("transform", "none");
+    await first.dispatchEvent("drop", { dataTransfer: transfer });
+    await expect(first).toHaveAttribute("data-layout-motion", enabled);
+    const handle = first.getByRole("button", { name: "Drag to resize widget" });
+    const bounds = await handle.boundingBox();
+    await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
+    await page.mouse.down();
+    await expect(first).toHaveAttribute("data-layout-motion", "disabled");
+    await page.mouse.move(bounds!.x - 90, bounds!.y + 65, { steps: 4 });
+    await expect(first).not.toHaveAttribute("data-size", "6x4");
+    await expect(first).toHaveCSS("transform", "none");
+    const size = await first.getAttribute("data-size");
+    await page.mouse.up();
+    await expect(first).toHaveAttribute("data-layout-motion", enabled);
+    await expect(first).toHaveAttribute("data-size", size!);
+    const second = page.locator('[data-widget-id="second"]');
+    await second.getByRole("button", { name: "Remove widget", exact: true }).click();
+    if (reducedMotion === "no-preference") await expect(first).not.toHaveCSS("transform", "none");
+    await expect(second).toHaveCount(0);
+    await expect(tiles).toHaveCount(1);
+    await expect(first).toHaveCSS("transform", "none");
+    const palette = page.getByRole("complementary", { name: "Widget library" }).locator('[draggable="true"]').filter({ has: page.getByText("Bar plot", { exact: true }) });
+    const insertion = await page.evaluateHandle(() => new DataTransfer());
+    await palette.dispatchEvent("dragstart", { dataTransfer: insertion });
+    await tiles.first().dispatchEvent("dragover", { dataTransfer: insertion });
+    await expect(tiles).toHaveCount(2);
+    await tiles.first().dispatchEvent("drop", { dataTransfer: insertion });
+    await expect(page.locator('[data-widget-type="barplot"]')).toHaveAttribute("data-layout-motion", enabled);
+    await expect.poll(() => saved.widgets.length).toBe(2);
+    await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true });
+    expect(unexpected).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
