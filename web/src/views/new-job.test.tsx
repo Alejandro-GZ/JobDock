@@ -9,10 +9,10 @@ import {NewJob} from "./new-job";
 import type {Node,Secret} from "@/types";
 
 const {inventory,secretInventory}=vi.hoisted(()=>({inventory:[] as Node[],secretInventory:[] as Secret[]}));
-vi.mock("@/api",()=>({api:{nodes:async()=>inventory,secrets:async()=>secretInventory}}));
+vi.mock("@/api",()=>({api:{nodes:async()=>inventory,secrets:async()=>secretInventory,capabilities:async()=>({source_builds:{enabled:true}})}}));
 
 describe("NewJob execution source",()=>{
-  beforeEach(()=>{inventory.splice(0);secretInventory.splice(0);vi.stubGlobal("ResizeObserver",class{observe(){}unobserve(){}disconnect(){}})});
+  beforeEach(()=>{inventory.splice(0);secretInventory.splice(0);vi.stubGlobal("ResizeObserver",class{observe(){}unobserve(){}disconnect(){}});vi.stubGlobal("matchMedia",()=>({matches:true,addEventListener(){},removeEventListener(){}}))});
   afterEach(()=>{cleanup();vi.unstubAllGlobals()});
   it("offers Auto, Dockerfile, and OCI with progressive configuration",async()=>{
     const user=userEvent.setup(),client=new QueryClient({defaultOptions:{queries:{retry:false}}});

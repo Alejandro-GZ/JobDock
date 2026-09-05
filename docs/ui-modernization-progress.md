@@ -60,8 +60,15 @@ Each completed point gets its own verified commit.
   passes and two captures of the lazy template skeleton; waiting for the loaded
   picker fixes the race, with all four affected device/theme cases passing on
   rerun and no reference changes. See [Overview motion](overview-motion.md).
-- Next: point 9 — animate New Job's Execution, Resources and Environment &
-  placement transitions and progress indicator while retaining form state.
+- Point 9: implemented. New Job panels and the active-step indicator animate
+  with shared Motion timing, preserving mounted controls and form state.
+  Measured height transitions follow dynamic content; inactive panels are hidden
+  and inert, step changes manage focus, and reduced motion is immediate.
+  Verified: production/report builds, 8 new production browser checks, 8 existing
+  New Job baseline cases without reference changes and 3 unit tests. See
+  [New Job motion](new-job-motion.md).
+- Next: point 10 — animate Dashboard editor widget layout changes after insert,
+  delete, resize, reorder and template changes, without interfering with dragging.
 
-Points 9–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 10–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
