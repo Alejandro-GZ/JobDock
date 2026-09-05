@@ -1,23 +1,25 @@
+import { lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api";
 import { AppShell } from "@/components/app-shell";
 import { JobNotifications } from "@/components/job-notifications";
 import { Dashboard } from "@/views/dashboard";
-import { Jobs } from "@/views/jobs";
-import { Builds } from "@/views/builds";
-import { NewBuild } from "@/views/new-build";
-import { BuildDetail } from "@/views/build-detail";
-import { JobDetail } from "@/views/job-detail";
-import { NewJob } from "@/views/new-job";
-import { Nodes } from "@/views/nodes";
-import { NodeDetail } from "@/views/node-detail";
-import { Secrets } from "@/views/secrets";
-import { Users } from "@/views/users";
-import { Audit } from "@/views/audit";
-import { Tokens } from "@/views/tokens";
 import { Login } from "@/views/login";
 import { Setup } from "@/views/setup";
+
+const Jobs = lazy(() => import("@/views/jobs").then(module => ({ default: module.Jobs })));
+const Builds = lazy(() => import("@/views/builds").then(module => ({ default: module.Builds })));
+const NewBuild = lazy(() => import("@/views/new-build").then(module => ({ default: module.NewBuild })));
+const BuildDetail = lazy(() => import("@/views/build-detail").then(module => ({ default: module.BuildDetail })));
+const JobDetail = lazy(() => import("@/views/job-detail").then(module => ({ default: module.JobDetail })));
+const NewJob = lazy(() => import("@/views/new-job").then(module => ({ default: module.NewJob })));
+const Nodes = lazy(() => import("@/views/nodes").then(module => ({ default: module.Nodes })));
+const NodeDetail = lazy(() => import("@/views/node-detail").then(module => ({ default: module.NodeDetail })));
+const Secrets = lazy(() => import("@/views/secrets").then(module => ({ default: module.Secrets })));
+const Users = lazy(() => import("@/views/users").then(module => ({ default: module.Users })));
+const Audit = lazy(() => import("@/views/audit").then(module => ({ default: module.Audit })));
+const Tokens = lazy(() => import("@/views/tokens").then(module => ({ default: module.Tokens })));
 
 export async function signOut(logout: () => Promise<void>, clear: () => void, reload: () => void = () => window.location.reload()) {
   try { await logout(); } finally { clear(); reload(); }

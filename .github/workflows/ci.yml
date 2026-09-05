@@ -36,6 +36,14 @@ jobs:
         working-directory: web
       - run: npm run test:e2e:report
         working-directory: web
+      - run: npm run test:e2e:routes
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: route-test-results
+          path: web/test-results/routes
+          retention-days: 14
       - run: npm run typecheck-storybook
         working-directory: web
       - run: npm run test:fixtures

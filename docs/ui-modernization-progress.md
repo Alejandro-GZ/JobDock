@@ -28,8 +28,16 @@ Each completed point gets its own verified commit.
   report, TypeScript and both builds. The 178-test unit suite had one ambiguous
   selector after naming an SVG; its corrected six-test file passes on rerun.
   See [accessibility.md](accessibility.md).
-- Next: point 5 — route-level lazy loading for the main views, with a shared
-  Suspense fallback and the primary Dashboard still loaded immediately.
 
-Points 5–61 remain pending. CI execution on GitHub will be confirmed after push;
+## Phase 2 — Code splitting and initial loading
+
+- Point 5: implemented. 12 lazy route views, eager Dashboard and shared themed
+  Suspense skeleton inside the app shell. Entry JavaScript falls from 868.78 to
+  503.30 kB (261.51 to 160.43 kB gzip). Verified: production builds, 4 production
+  route checks, 56 unchanged UI baseline cases and 2 App tests. See
+  [route-loading.md](route-loading.md).
+- Next: point 6 — defer heavy components within Job Detail so opening the view
+  does not immediately download the full widget catalog.
+
+Points 6–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
