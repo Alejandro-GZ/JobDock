@@ -2,7 +2,8 @@
 
 Point 13 introduces React Hook Form 7.87.0, Zod 4.5.4 and
 `@hookform/resolvers` 5.9.1. The small Create user dialog in
-`web/src/views/users.tsx` is the working pilot. Login remains point 14.
+`web/src/views/users.tsx` is the working pilot. Point 14 migrates Login using
+the same field, schema and mutation pattern.
 
 ## Shared pattern
 
@@ -78,6 +79,38 @@ values and errors; reopening starts clean and focuses Username.
   than manually shifting registrations. Supply complete values when appending.
   Give row controls meaningful labels and non-submit buttons explicit
   `type="button"`.
+
+## Login (point 14)
+
+`web/src/lib/forms/login.ts` defines complete empty defaults, a nonblank username
+and a nonempty password. Login preserves the exact credentials, including spaces,
+and does not apply account creation length restrictions. The backend looks up
+the supplied username verbatim. A password consisting of spaces is therefore
+sent unchanged to the server rather than silently transformed.
+
+`web/src/views/login.tsx` has no manual form state. It uses the shared resolver,
+FormField, FieldError and server-error helper. Invalid credentials, rate limits
+and session failures remain global errors, preserving values for retry. The
+awaited mutation and subsequent authenticated-user refresh keep the form busy;
+controls are disabled and repeated submissions are guarded. Username autofocus,
+password-manager autocomplete, native Tab order and Enter submission remain.
+
+App loads Login lazily only for unauthenticated sessions, with the existing
+loading presentation exposed as a status. This keeps the form dependencies out
+of the authenticated entry path. Successful login refreshes `me` and opens the
+original requested route without storing credentials in browser storage.
+
+Two schema tests check required fields and exact credential preservation. Four
+production browser cases (desktop/mobile, both themes) check keyboard/focus,
+validation without requests, pending/duplicate prevention, 401/429/500 failures,
+retry and successful entry to the original route. Axe audits cover field and
+server errors; screenshots record the initial and server-error layouts. Requests
+are intercepted, so the tests do not sign into a real account.
+
+```sh
+npx vitest run src/lib/forms/login.test.ts src/components/ui/form.test.tsx src/App.test.ts
+npm run test:e2e:routes -- --grep "Login form|Create user form|routes"
+```
 
 ## Verification
 

@@ -101,8 +101,14 @@ Each completed point gets its own verified commit.
   arrays, transformed output and defaults are documented in [Forms](forms.md).
   Verified: production/report build, TypeScript lint, 5 unit checks, 4 production
   browser cases with axe and 4 unchanged Users visual baseline cases.
-- Next: point 14 — migrate Login to React Hook Form and Zod, including required
-  fields, backend errors, submitting state, autofocus and Enter submission.
+- Point 14: implemented. Login uses the shared React Hook Form/Zod pattern with
+  required fields, accessible backend errors, awaited submitting state, autofocus
+  and Enter submission. Exact credentials and the requested route are preserved.
+  Login loads lazily to keep form dependencies out of the authenticated entry.
+  Verified: production/report build, 5 unit checks and production browser checks
+  for Login, Create user and lazy routes. See [Forms](forms.md).
+- Next: point 15 — migrate New Build fields to React Hook Form and Zod, separating
+  form values from remote/request state while retaining detection/confirmation.
 
-Points 14–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 15–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
