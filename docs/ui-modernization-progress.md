@@ -83,9 +83,19 @@ Each completed point gets its own verified commit.
   and focus checks, 22 component tests, 4 unchanged baseline cases and offline
   report. Initial timeout failures pass when suites run sequentially. See
   [Motion Primitives](motion-primitives.md).
-- Next: point 12 — evaluate and integrate selected Magic UI components for
-  usage metrics, counters, recent events or terminal previews while preserving
-  the control-plane aesthetic.
+- Point 12: implemented. Selected and locally adapted Magic UI Number Ticker
+  for CPU, memory and GPU percentages in Pool Usage and telemetry panels.
+  Initial values remain immediate; updates animate with the shared spring while
+  accessible values update directly. Reduced motion also disables the gauge
+  arc transition. Invalid telemetry is unavailable rather than a NaN meter.
+  Verified: production/report and Storybook builds, 4 live-telemetry browser
+  cases with axe, 6 Storybook checks, 4 unchanged Overview baseline cases and
+  3 gauge tests. Candidate decisions and MIT provenance are in [Magic UI](magic-ui.md).
 
-Points 12–61 remain pending. CI execution on GitHub will be confirmed after push;
+## Phase 4 — Forms
+
+- Next: point 13 — introduce React Hook Form, Zod and the resolver integration,
+  establishing the shared schema/form/mutation pattern.
+
+Points 13–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
