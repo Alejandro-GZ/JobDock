@@ -94,8 +94,15 @@ Each completed point gets its own verified commit.
 
 ## Phase 4 — Forms
 
-- Next: point 13 — introduce React Hook Form, Zod and the resolver integration,
-  establishing the shared schema/form/mutation pattern.
+- Point 13: implemented. React Hook Form, Zod and the resolver integration,
+  reusable accessible Field/FormField primitives and explicit server error
+  mapping. Create user is the small migrated pilot, with validation, pending
+  state, failure/retry and clean dialog reset. Conditional fields, dynamic
+  arrays, transformed output and defaults are documented in [Forms](forms.md).
+  Verified: production/report build, TypeScript lint, 5 unit checks, 4 production
+  browser cases with axe and 4 unchanged Users visual baseline cases.
+- Next: point 14 — migrate Login to React Hook Form and Zod, including required
+  fields, backend errors, submitting state, autofocus and Enter submission.
 
-Points 13–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 14–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
