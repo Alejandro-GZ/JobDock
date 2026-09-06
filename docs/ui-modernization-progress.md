@@ -107,8 +107,15 @@ Each completed point gets its own verified commit.
   Login loads lazily to keep form dependencies out of the authenticated entry.
   Verified: production/report build, 5 unit checks and production browser checks
   for Login, Create user and lazy routes. See [Forms](forms.md).
-- Next: point 15 — migrate New Build fields to React Hook Form and Zod, separating
-  form values from remote/request state while retaining detection/confirmation.
+- Point 15: implemented. New Build and the source fields in New Job use React
+  Hook Form/Zod: name, archive, mode, Dockerfile/context paths and OCI fields.
+  Form values, preparation mutation state and detected build/plan state are
+  separate; detection, confirmation and managed-image submission are preserved.
+  Verified: production/report build, 9 unit checks, 16 build browser cases with
+  axe, 8 existing motion cases and 8 unchanged wizard baseline cases. See
+  [Build forms](build-forms.md).
+- Next: point 16 — define the complete New Job schema and cross-field rules for
+  execution, resources, environment, placement, secrets and input files.
 
-Points 15–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 16–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
