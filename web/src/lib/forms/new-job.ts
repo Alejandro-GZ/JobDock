@@ -26,7 +26,7 @@ export const jobResourcesSchema = z.object({
   cpu_millis: z.number().int().positive("CPU request must be positive"),
   memory_bytes: z.number().int().positive("Memory request must be positive"),
   cpu_package_id: z.string().optional(),
-  gpu: z.object({ count: z.number().int().nonnegative(), min_vram_bytes: z.number().int().nonnegative(), uuids: z.array(z.string()).default([]) }),
+  gpu: z.object({ count: z.number().int().nonnegative(), min_vram_bytes: z.number().int().nonnegative(), uuids: z.array(z.string()) }),
 });
 
 const secretRefsSchema = z.array(z.object({ name: z.string().refine(value => Boolean(value.trim()), "Secret name is required"), target: z.string(), mode: z.enum(["file", "env"]) })).superRefine((refs, context) => {
@@ -52,7 +52,7 @@ const shape = buildSourceSchema.safeExtend({
     const args = jobCommand(value);
     if (args.length > 128 || args.some(arg => bytes(arg) > 8192)) context.addIssue({ code: "custom", message: "Command allows at most 128 arguments of 8192 bytes each" });
   }),
-  workdir: z.string(), resources: jobResourcesSchema, targetNodeId: z.string().optional(),
+  workdir: z.string(), memoryUnit: z.enum(["bytes", "KiB", "MiB", "GiB"]), resources: jobResourcesSchema, targetNodeId: z.string().optional(),
   env: pairsSchema(true), labels: pairsSchema(), selectors: pairsSchema(), secretRefs: secretRefsSchema, inputFiles: inputFilesSchema,
 });
 
@@ -98,7 +98,7 @@ export function createNewJobSchema(inventory: JobValidationContext = {}) {
 export const newJobSchema = createNewJobSchema();
 export type NewJobValues = z.infer<typeof newJobSchema>;
 export function newJobDefaults(): NewJobValues {
-  return { ...buildSourceDefaults, command: "", workdir: "", resources: { cpu_millis: 1000, memory_bytes: 1024 ** 3, gpu: { count: 0, min_vram_bytes: 0, uuids: [] } }, env: [], labels: [], selectors: [], secretRefs: [], inputFiles: [] };
+  return { ...buildSourceDefaults, command: "", workdir: "", memoryUnit: "GiB", targetNodeId: "", resources: { cpu_millis: 1000, memory_bytes: 1024 ** 3, cpu_package_id: "", gpu: { count: 0, min_vram_bytes: 0, uuids: [] } }, env: [], labels: [], selectors: [], secretRefs: [], inputFiles: [] };
 }
 
 /** Convert validated form values; managed image resolution remains a remote operation. */
@@ -109,5 +109,5 @@ export function jobSpecFromValues(values: NewJobValues, managedImage?: string): 
   return { name: values.name.trim(), image, command: jobCommand(values.command), working_directory: values.workdir || undefined,
     environment: record(values.env), labels: record(values.labels), node_selector: record(values.selectors),
     secret_refs: values.secretRefs, registry_secret: values.mode === "OCI" && values.registry ? values.registry : undefined,
-    resources: values.resources, target_node_id: values.targetNodeId || undefined };
+    resources: { ...values.resources, cpu_package_id: values.resources.cpu_package_id || undefined }, target_node_id: values.targetNodeId || undefined };
 }

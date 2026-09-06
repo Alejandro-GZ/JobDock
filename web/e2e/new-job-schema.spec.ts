@@ -18,10 +18,9 @@ for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["
     await page.getByLabel("CPU cores value").fill("0");
     await next.click();
     const submit = page.getByRole("button", { name: "Create job", exact: true });
-    await submit.click();
     await expect(page.getByText("CPU request must be positive", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("CPU cores value")).toBeFocused();
     expect(posts).toHaveLength(0);
-    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByLabel("CPU cores value").fill("1");
     await next.click();
     await page.getByLabel("environment key", { exact: true }).fill("MODEL");

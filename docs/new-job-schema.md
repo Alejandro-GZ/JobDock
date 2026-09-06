@@ -3,7 +3,8 @@
 `web/src/lib/forms/new-job.ts` defines the complete editable job model, inferred
 types, fresh defaults, inventory-aware schema factory and API serialization.
 It extends the source schema introduced in point 15, retaining Auto, Dockerfile
-and OCI validation. The remaining control migration belongs to point 17.
+and OCI validation. Point 17 connects the complete [New Job form](new-job-form.md)
+to this resolver, including per-step validation and dynamic arrays.
 
 ## Rules
 
@@ -39,7 +40,7 @@ silently removed; blank key/value rows are intentionally omitted on serializatio
 
 ## Integration boundary
 
-The current wizard validates a snapshot of all its values at the start of the
+At point 16, the wizard validated a snapshot of all its values at the start of the
 create mutation, before build confirmation/polling or job creation. Failed
 validation uses the existing error toast and preserves editable values. This
 replaces the final selector-only guard and the unreachable step-2 pair check.
@@ -52,9 +53,10 @@ identities, omits form-only fields and requires a resolved managed image for
 Auto/Dockerfile. Build preparation, waiting, confirmation and navigation remain
 separate process logic. No API contract or backend behavior changes.
 
-Per-step source validation is still handled by the point-15 source form; the
-other fields remain in their existing state hooks. Point 17 will move those
-controls and arrays to React Hook Form and associate schema errors per step.
+Point 17 replaces that transitional integration with one React Hook Form
+instance. All controls and arrays use its resolver and field errors. Memory unit
+is included as a form-only presentation value; GPU UUIDs have an explicit empty
+array default, and empty optional affinity values are omitted from API output.
 
 ## Checks
 

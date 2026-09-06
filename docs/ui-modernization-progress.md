@@ -120,8 +120,18 @@ Each completed point gets its own verified commit.
   validates before confirming builds or creating jobs. Verified: 35 unit checks,
   production/report build, 16 production browser cases and 8 unchanged wizard
   baseline/retention cases. See [New Job schema](new-job-schema.md).
-- Next: point 17 — migrate the remaining New Job fields and dynamic arrays to
-  React Hook Form, keeping remote and process state separate.
+- Point 17: implemented. New Job now has one React Hook Form source for all
+  editable values, with useFieldArray editors for environment, labels, selectors
+  and secrets. Files remain real File objects in form state. Per-step validation,
+  error focus and server retries preserve the existing execution/API flows.
+  Verified: production/report build, 35 unit checks, 28 production browser cases
+  with axe/motion coverage and 8 unchanged baseline/retention cases. See
+  [New Job form](new-job-form.md).
 
-Points 17–61 remain pending. CI execution on GitHub will be confirmed after push;
+## Phase 5 — Data tables
+
+- Next: point 18 — introduce TanStack Table and a reusable JobDock table wrapper
+  for sorting, filtering, visibility, pagination and client/server data modes.
+
+Points 18–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
