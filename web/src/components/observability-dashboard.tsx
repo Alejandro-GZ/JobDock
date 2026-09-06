@@ -1,3 +1,4 @@
+import { Dialog, DialogContent } from "@/components/motion-primitives/dialog";
 import {AnimatePresence,domMax,LazyMotion} from "motion/react";
 import {DashboardMotionTile} from "@/components/dashboard-motion-tile";
 import {useMotionPreference} from "@/lib/motion";
@@ -12,7 +13,7 @@ import { ScalarSummaryWidget } from "@/components/scalar-summary-widget";
 import { type ChartMarker } from "@/components/time-series-chart";
 import { WidgetAppearanceEditor } from "@/components/widget-appearance-editor";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";

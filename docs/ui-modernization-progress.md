@@ -75,8 +75,17 @@ Each completed point gets its own verified commit.
   tests, 4 production browser checks, 4 unchanged baseline cases and the offline
   report. See [Dashboard layout motion](dashboard-layout-motion.md), including
   the measured standalone-report bundle increase from the shared component.
-- Next: point 11 — evaluate and integrate useful Motion Primitives, prioritizing
-  animated dialogs and popovers on real JobDock surfaces.
+- Point 11: implemented. Locally adapted Motion Primitives Dialog animation
+  for widget data/appearance configuration and the template picker, retaining
+  Radix modal behavior and shared reduced-motion timing. Added opener focus
+  restoration across deferred loading and documented candidate selection and
+  MIT provenance. Verified: builds/types, 8 production browser cases with axe
+  and focus checks, 22 component tests, 4 unchanged baseline cases and offline
+  report. Initial timeout failures pass when suites run sequentially. See
+  [Motion Primitives](motion-primitives.md).
+- Next: point 12 — evaluate and integrate selected Magic UI components for
+  usage metrics, counters, recent events or terminal previews while preserving
+  the control-plane aesthetic.
 
-Points 11–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 12–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
