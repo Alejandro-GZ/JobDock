@@ -130,8 +130,15 @@ Each completed point gets its own verified commit.
 
 ## Phase 5 — Data tables
 
-- Next: point 18 — introduce TanStack Table and a reusable JobDock table wrapper
-  for sorting, filtering, visibility, pagination and client/server data modes.
+- Point 18: implemented. TanStack Table 9 with a reusable JobDock DataTable,
+  typed column definitions, custom cells, sorting, filtering, visibility,
+  pagination, grouped headers and loading/empty states. Server mode accepts
+  controlled state, page rows and total without backend coupling. Verified:
+  production/report and Storybook builds, TypeScript checks, 4 unit tests and
+  16 light/dark browser checks with axe and mobile interactions. See
+  [Reusable data table](data-table.md).
+- Next: point 19 — introduce TanStack Virtual for large-table row rendering,
+  vertical scrolling, sticky headers, row sizing, overscan and container resize.
 
-Points 18–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 19–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

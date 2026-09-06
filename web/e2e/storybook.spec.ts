@@ -36,6 +36,27 @@ async function open(page: Page, id: string, theme: string) {
   if (!id.endsWith("--loading")) await expect(page.locator("[data-story-surface] .animate-pulse")).toHaveCount(0);
 }
 
+for (const mode of ["client", "server"]) {
+  test(`DataTable ${mode} controls work on mobile`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `tables-datatable--${mode}`, info.project.name);
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByText("Page 2 of 3", { exact: true })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Experiment 11", exact: true })).toBeVisible();
+    await page.getByLabel("Filter name").fill("27");
+    await expect(page.getByText("Page 1 of 1", { exact: true })).toBeVisible();
+    await expect(page.locator("[data-story-surface] tbody tr")).toHaveCount(1);
+    await page.getByLabel("Filter name").fill("");
+    await page.getByRole("button", { name: "Score", exact: true }).click();
+    await expect(page.getByRole("columnheader", { name: "Score" })).toHaveAttribute("aria-sort", "descending");
+    await expect(page.locator("[data-story-surface] tbody tr").first()).toContainText("Experiment 24");
+    await page.getByLabel("Show score").uncheck();
+    await expect(page.getByRole("columnheader", { name: "Score" })).toHaveCount(0);
+    await audit(page);
+    await page.screenshot({ path: info.outputPath("table-mobile.png"), fullPage: true });
+  });
+}
+
 for (const entry of Object.values(index.entries).filter(entry => entry.type === "story")) {
   test(entry.id, async ({ page }, info) => {
     await open(page, entry.id, info.project.name);
