@@ -8,7 +8,7 @@ import {useNavigate} from "react-router-dom";
 import {AlertTriangle,Check,ChevronLeft,ChevronRight,Container,Cpu,FileCode2,FileUp,FolderCog,Gpu,LoaderCircle,MemoryStick,Server,Sparkles,Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {api} from "@/api";
-import {KeyValueEditor,newPair,pairsToRecord,validatePairs,type Pair} from "@/components/key-value-editor";
+import {KeyValueEditor,newPair,pairsToRecord,type Pair} from "@/components/key-value-editor";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -21,9 +21,10 @@ import {FormField} from "@/components/ui/form";
 import {FieldError} from "@/components/ui/field";
 import {setServerFormError} from "@/lib/form-errors";
 import {buildSourceSchema,buildSourceDefaults,type BuildSourceValues} from "@/lib/forms/build-source";
+import {createNewJobSchema,jobSpecFromValues} from "@/lib/forms/new-job";
 import {memoryInputValue,type MemoryUnit,unitToBytes} from "@/lib/memory-units";
 import {cn,formatBytes} from "@/lib/utils";
-import type {Build,BuildPlan,JobSpec,Node,Resources} from "@/types";
+import type {Build,BuildPlan,Node,Resources} from "@/types";
 
 type CreationMode=BuildSourceValues["mode"];
 const steps=["Execution","Resources","Environment & placement"];
@@ -45,7 +46,7 @@ export function NewJob(){
   const goToStep=(next:number)=>{setDirection(next>step?1:-1);setStep(next)};
   const navigate=useNavigate(),nodes=useQuery({queryKey:["nodes"],queryFn:api.nodes}),secrets=useQuery({queryKey:["secrets"],queryFn:api.secrets}),capabilities=useQuery({queryKey:["capabilities"],queryFn:api.capabilities});
   const sourceForm=useForm<BuildSourceValues>({resolver:zodResolver(buildSourceSchema,undefined,{mode:"sync"}),defaultValues:buildSourceDefaults});
-  const {mode,name,image,registry}=useWatch({control:sourceForm.control}) as BuildSourceValues;
+  const {mode,image}=useWatch({control:sourceForm.control}) as BuildSourceValues;
   const setMode=(mode:CreationMode)=>{sourceForm.setValue("mode",mode);sourceForm.clearErrors()};
   const [step,setStep]=useState(0),[command,setCommand]=useState(""),[workdir,setWorkdir]=useState("");
   const [build,setBuild]=useState<Build>(),[plan,setPlan]=useState<BuildPlan>();
@@ -86,11 +87,14 @@ export function NewJob(){
         try{if(!await prepare.mutateAsync(sourceForm.getValues()))return}catch(cause){resetBuild();setServerFormError(cause,sourceForm.setError);return}
       }
     }
-    if(step===2&&[env,labels,selectors].some((rows,index)=>Object.keys(validatePairs(rows,["environment","labels","selector"][index] as never)).length)){toast.error("Fix the highlighted key-value entries");return}
     goToStep(Math.min(2,step+1));
   };
   const create=useMutation({mutationFn:async()=>{
-	if(selectorMismatch)throw new Error("The selected node does not match the configured node selectors.");
+    const parsed=createNewJobSchema({nodes:nodes.data,secrets:secrets.data}).safeParse({
+      ...sourceForm.getValues(),command,workdir,resources,targetNodeId,env,labels,selectors,secretRefs,inputFiles,
+    });
+    if(!parsed.success)throw new Error(parsed.error.issues.map(issue=>issue.message).join("; "));
+    const values=parsed.data;
     let runtimeImage=image.trim();
     if(mode!=="OCI"){
       if(!build)throw new Error("Prepare the source build before creating the job.");
@@ -106,8 +110,8 @@ export function NewJob(){
       if(current.status!=="SUCCEEDED"||!current.artifact_reference)throw new Error(current.failure_reason||`Build ended as ${current.status}.`);
       runtimeImage=current.artifact_reference;
     }
-    const spec:JobSpec={name:name.trim(),image:runtimeImage,command:command.trim()?command.match(/(?:[^\s"]+|"[^"]*")+/g)?.map(value=>value.replace(/^"|"$/g,""))??[]:[],working_directory:workdir||undefined,environment:pairsToRecord(env),secret_refs:secretRefs.filter(ref=>ref.name&&ref.target),registry_secret:mode==="OCI"&&registry?registry:undefined,resources:{...resources,cpu_millis:Math.round(resources.cpu_millis),memory_bytes:Math.round(resources.memory_bytes),gpu:{count:Math.round(resources.gpu.count),min_vram_bytes:Math.round(resources.gpu.min_vram_bytes),uuids:resources.gpu.uuids}},labels:pairsToRecord(labels),node_selector:selectorRecord,target_node_id:targetNodeId};
-    return api.createJob(spec,inputFiles);
+    const spec=jobSpecFromValues(values,runtimeImage);
+    return api.createJob(spec,values.inputFiles);
   },onSuccess:job=>{toast.success(mode==="OCI"?"Job created":"Image built and job created");navigate(`/jobs/${job.id}`)},onError:(cause:Error)=>toast.error("Unable to create job",{description:cause.message})});
 
   return <LazyMotion features={domAnimation} strict><div className="mx-auto max-w-4xl space-y-6"><div><h1 className="text-xl font-semibold">New job</h1><div className="relative mt-5 grid grid-cols-3 border-b">{steps.map((label,index)=><button type="button" key={label} aria-current={index===step?"step":undefined} className={cn("flex items-center gap-2 border-b-2 px-2 pb-3 text-left text-sm text-muted-foreground",index===step&&"font-medium text-foreground",index<step&&"text-foreground")} disabled={preparing||create.isPending} onClick={()=>index<step&&goToStep(index)}><span className={cn("grid size-5 place-items-center rounded-full border text-[10px]",index<=step&&"border-primary")}>{index<step?<Check className="size-3"/>:index+1}</span>{label}</button>)}<m.span aria-hidden className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-1/3 bg-primary" initial={false} animate={{x:`${step*100}%`}} transition={reduced?motionTransitions.instant:motionTransitions.normal}/></div></div>

@@ -2,7 +2,10 @@ import { z } from "zod";
 
 const archive = z.custom<File | null>(value => value === null || value instanceof File);
 export const newBuildSchema = z.object({
-  name: z.string().trim().min(3, "Build name must contain between 3 and 120 characters.").max(120, "Build name must contain between 3 and 120 characters."),
+  name: z.string().trim().refine(value => {
+    const length = new TextEncoder().encode(value).length;
+    return length >= 3 && length <= 120;
+  }, "Build name must contain between 3 and 120 characters."),
   source: archive.superRefine((file, context) => {
     const message = !file ? "Select a project archive." : !/\.(zip|tar\.gz|tgz)$/i.test(file.name)
       ? "Project source must be a .zip, .tar.gz, or .tgz archive." : file.size === 0 ? "Project archive cannot be empty." : "";

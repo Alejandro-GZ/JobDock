@@ -114,8 +114,14 @@ Each completed point gets its own verified commit.
   Verified: production/report build, 9 unit checks, 16 build browser cases with
   axe, 8 existing motion cases and 8 unchanged wizard baseline cases. See
   [Build forms](build-forms.md).
-- Next: point 16 — define the complete New Job schema and cross-field rules for
-  execution, resources, environment, placement, secrets and input files.
+- Point 16: implemented. Complete New Job schema covering execution, resources,
+  hardware affinity, environment/labels/selectors, secrets, registry and input
+  files, with inventory-aware refinements and API serialization. Final submission
+  validates before confirming builds or creating jobs. Verified: 35 unit checks,
+  production/report build, 16 production browser cases and 8 unchanged wizard
+  baseline/retention cases. See [New Job schema](new-job-schema.md).
+- Next: point 17 — migrate the remaining New Job fields and dynamic arrays to
+  React Hook Form, keeping remote and process state separate.
 
-Points 16–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 17–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
