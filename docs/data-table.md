@@ -3,7 +3,7 @@
 `web/src/components/data-table.tsx` provides the point 18 foundation using
 TanStack Table 9 and JobDock's Table, Button and Skeleton primitives. It has no
 API, query, router or DataGridWidget dependency. Existing tables migrate in later
-backlog points; virtualization belongs to point 19.
+backlog points. Point 19 adds the optional virtual row renderer described below.
 
 ## Columns and client data
 
@@ -73,3 +73,42 @@ Verification covers client/server state transitions, numeric sorting, custom
 cells, page clamping, loading, empty/hidden columns and grouped headers. Storybook
 browser checks audit all six variants in light/dark themes and exercise filtering,
 sorting, pagination and visibility at mobile width.
+
+## Virtual rows (point 19)
+
+Pass `virtualization={{}}` to opt into a scroll viewport with a sticky header.
+Defaults: 480px maximum height, a threshold of 100 current-page rows, dynamic
+measurement with a 44px estimate, and eight overscan rows on either side.
+Below the threshold, ordinary rows render in the same scroll container. Omitting
+the option preserves the original table behavior.
+
+```tsx
+<DataTable label="Results" data={results} columns={columns} getRowId={row => row.id}
+  initialState={{ pagination: { pageIndex: 0, pageSize: 5000 } }}
+  virtualization={{ threshold: 100, height: 480, rowSizing: "dynamic",
+    rowHeight: 64, overscan: 8 }} />;
+```
+
+Use positive pixel sizes and threshold, and a nonnegative integer overscan.
+`rowSizing: "fixed"` uses `rowHeight` as the exact row size and clips overflowing
+cell content; use dynamic sizing when full wrapped content must remain visible.
+Virtual tables use fixed table layout to keep column widths stable while scrolling.
+Native table rows and spacer rows preserve header/cell alignment. Spacers are
+hidden from assistive technology; row count and row indices describe the current
+page. The labelled scroll region is keyboard focusable.
+
+The renderer uses TanStack Virtual's
+[measurement and scroll APIs](https://tanstack.com/virtual/latest/docs/api/virtualizer).
+Resize observers update the viewport and header offset; width changes invalidate
+cached row measurements. Filtering, sorting, page changes and column visibility
+changes reset the virtual scroll position. Native scroll anchoring is disabled so
+it does not compete with the virtualizer. Virtualization processes only supplied
+page rows; it does not fetch additional server pages or replace pagination.
+
+The VirtualFixed and VirtualDynamic stories contain 5,000 rows. Browser tests in
+both themes check bounded DOM counts (under 60 mounted rows), twenty scroll jumps,
+last-row access, keyboard scroll, sticky headers, mobile width and viewport-height
+changes, contiguous rows and the transition back to ordinary rendering after a
+filter. Scroll timing is attached as a diagnostic, not a hardware-dependent CI
+threshold. VirtualSmall exercises the ordinary path below 100 rows. These checks
+establish bounded rendering; they are not a cross-device frame-rate guarantee.

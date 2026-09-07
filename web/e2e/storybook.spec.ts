@@ -36,6 +36,65 @@ async function open(page: Page, id: string, theme: string) {
   if (!id.endsWith("--loading")) await expect(page.locator("[data-story-surface] .animate-pulse")).toHaveCount(0);
 }
 
+for (const sizing of ["fixed", "dynamic"]) {
+  test(`Virtual table ${sizing} bounds rows, scrolls and resizes`, async ({ page }, info) => {
+    await open(page, `tables-datatable--virtual-${sizing}`, info.project.name);
+    const area = page.getByRole("region", { name: "Experiments scroll area" });
+    const rows = area.locator("tbody tr[data-index]");
+    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    expect(await rows.count()).toBeLessThan(60);
+    const scrolling = await area.evaluate(async el => {
+      const durations: number[] = [];
+      let maxRows = 0;
+      for (let step = 1; step <= 20; step++) {
+        const start = performance.now();
+        el.scrollTop = (el.scrollHeight - el.clientHeight) * step / 20;
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        durations.push(performance.now() - start);
+        maxRows = Math.max(maxRows, el.querySelectorAll("tbody tr[data-index]").length);
+      }
+      return { maxRows, maxTwoFrameMs: Math.max(...durations), averageTwoFrameMs: durations.reduce((a,b) => a+b, 0) / durations.length };
+    });
+    expect(scrolling.maxRows).toBeLessThan(60);
+    await test.info().attach("virtual-scroll-measurement", { body: JSON.stringify(scrolling), contentType: "application/json" });
+    await area.evaluate(el => { el.scrollTop = 0; });
+    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    await area.focus();
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => area.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    // Let the browser finish keyboard smooth scrolling before absolute jumps.
+    await area.evaluate(el => new Promise<void>(resolve => {
+      let previous = el.scrollTop, stable = 0;
+      const timer = setInterval(() => {
+        stable = el.scrollTop === previous ? stable + 1 : 0;
+        previous = el.scrollTop;
+        if (stable >= 3) { clearInterval(timer); resolve(); }
+      }, 50);
+    }));
+    await area.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(area.getByRole("cell", { name: "Record 5000", exact: true })).toBeVisible();
+    expect(await rows.count()).toBeLessThan(60);
+    const header = await area.locator("thead").boundingBox(), box = await area.boundingBox();
+    expect(Math.abs(header!.y - box!.y)).toBeLessThan(2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await area.evaluate(el => { el.style.maxHeight = "280px"; el.scrollTop = 0; });
+    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    await expect.poll(() => area.evaluate(el => el.clientHeight)).toBe(280);
+    // Native table flow must remain contiguous after dynamic wrapping/measurement.
+    const bounds = await rows.evaluateAll(elements => elements.map(el => ({ top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom })));
+    for (let i = 1; i < bounds.length; i++) expect(Math.abs(bounds[i].top - bounds[i-1].bottom)).toBeLessThan(2);
+    if (sizing === "fixed") {
+      await page.getByLabel("Filter name").fill("4999");
+      await expect(area.locator("tbody")).not.toHaveAttribute("data-virtualized");
+      await expect(area.getByRole("cell", { name: "Record 4999", exact: true })).toBeVisible();
+      await page.getByLabel("Filter name").fill("");
+      await expect(rows.first()).toHaveAttribute("data-index", "0");
+    }
+    await audit(page);
+    await page.screenshot({ path: info.outputPath("virtual-mobile.png"), fullPage: true });
+  });
+}
+
 for (const mode of ["client", "server"]) {
   test(`DataTable ${mode} controls work on mobile`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });

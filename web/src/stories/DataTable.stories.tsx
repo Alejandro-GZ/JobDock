@@ -33,3 +33,10 @@ function ServerExample() {
   return <DataTable mode="server" label="Server experiments" data={filtered.slice(start, start + state.pagination.pageSize)} columns={columns} getRowId={row => row.id} rowCount={filtered.length} state={state} onStateChange={setState} renderToolbar={toolbar}/>;
 }
 export const Server: Story = { render: () => <ServerExample/> };
+
+const largeRows = Array.from({ length: 5000 }, (_, i) => ({ id: `large-${i}`, name: `Record ${String(i + 1).padStart(4, "0")}`, score: i }));
+export const VirtualFixed: Story = { args: { data: largeRows, initialState: { pagination: { pageIndex: 0, pageSize: 5000 } }, virtualization: { rowSizing: "fixed", rowHeight: 44, overscan: 5 } } };
+export const VirtualDynamic: Story = { args: { ...VirtualFixed.args, virtualization: { rowSizing: "dynamic", rowHeight: 70 }, columns: [
+  columns[0], { accessorKey: "score", header: "Details", cell: ({ getValue }) => <span>{"Variable length content for measuring wrapped rows. ".repeat(Number(getValue()) % 5 + 1)}</span> },
+], renderToolbar: undefined } };
+export const VirtualSmall: Story = { args: { virtualization: {}, initialState: { pagination: { pageIndex: 0, pageSize: 50 } } } };

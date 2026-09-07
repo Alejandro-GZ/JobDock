@@ -137,8 +137,14 @@ Each completed point gets its own verified commit.
   production/report and Storybook builds, TypeScript checks, 4 unit tests and
   16 light/dark browser checks with axe and mobile interactions. See
   [Reusable data table](data-table.md).
-- Next: point 19 — introduce TanStack Virtual for large-table row rendering,
-  vertical scrolling, sticky headers, row sizing, overscan and container resize.
+- Point 19: implemented. Optional TanStack Virtual renderer with a 100-row
+  threshold, sticky headers, fixed/dynamic row sizing, configurable overscan and
+  viewport resize support. Small pages keep ordinary rendering. Verified:
+  production/report and Storybook builds, TypeScript checks, 4 unit tests and
+  26 browser checks with axe, including 5,000-row scrolling, bounded DOM counts,
+  keyboard access and mobile resize. See [Virtual rows](data-table.md#virtual-rows-point-19).
+- Next: point 20 — migrate DataGridWidget to the shared TanStack Table foundation
+  while preserving API-backed sorting, filtering and pagination.
 
-Points 19–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 20–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
