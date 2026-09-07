@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
-import { Columns3 } from "lucide-react";
+import { DataGridToolbar } from "./data-grid-toolbar";
 import { api } from "@/api";
 import { DataTable, dataTableState, type DataTableColumn, type DataTableState } from "./data-table";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import type { DashboardWidget } from "@/lib/dashboard-widgets";
 import type { TableRow } from "@/types";
 
@@ -59,14 +56,12 @@ function Grid({ jobID, attemptID, widget, onUpdate }: Props) {
     rowCount={result.data.total} state={state} onStateChange={change} loading={result.isFetching}
     virtualization={{ threshold: 100, rowSizing: "dynamic", rowHeight: widget.appearance?.density === "compact" ? 20 : widget.appearance?.density === "comfortable" ? 36 : 28, overscan: 8 }}
     presentation={{ density: widget.appearance?.density ?? "normal", striped: widget.appearance?.striped_rows ?? true }}
-    renderColumnFilter={column => <Input aria-label={"Filter " + column.id} value={String(column.getFilterValue() ?? "")} onChange={event => column.setFilterValue(event.target.value)} className="mt-1 h-5 min-w-24 px-1 text-[9px]"/>}
-    renderToolbar={table => <div className="flex h-8 shrink-0 items-center gap-1 border-b px-2">
-      <span className="truncate text-[10px] text-muted-foreground">{result.data!.total.toLocaleString()} rows</span>
-      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="ml-auto h-6 px-2 text-[10px]"><Columns3 className="mr-1 size-3"/>Columns</Button></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">{table.getAllLeafColumns().map(column => <DropdownMenuCheckboxItem key={column.id} onSelect={event => event.preventDefault()} checked={column.getIsVisible()}
-          onCheckedChange={checked => { if (checked || table.getVisibleLeafColumns().length > 1) column.toggleVisibility(checked === true); }}>{column.id}</DropdownMenuCheckboxItem>)}</DropdownMenuContent>
-      </DropdownMenu>
-    </div>}/>;
+    renderToolbar={table => <DataGridToolbar table={table} rowCount={result.data!.total} pending={result.isFetching} density={widget.appearance?.density ?? "normal"}
+      onDensityChange={density => onUpdate({ ...widget, appearance: { ...widget.appearance, schema_version: 1, density } })}
+      onReset={() => {
+        setLocal(dataTableState());
+        onUpdate({ ...widget, table_sort_by: undefined, table_sort_order: undefined, table_columns: [], appearance: { ...widget.appearance, schema_version: 1, density: "normal" } });
+      }}/>} />;
 }
 
 export function dataGridQuery(state: DataTableState) {

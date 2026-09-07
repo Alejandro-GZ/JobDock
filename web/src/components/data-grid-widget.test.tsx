@@ -33,6 +33,7 @@ it("uses server rows, preserves units/formatting, resets pagination and persists
   expect(screen.getByText("—").getAttribute("title")).toBe("—");
   await user.click(screen.getByRole("button", { name: "Next page" }));
   expect(await screen.findByText("99")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^Filters/ }));
   await user.type(screen.getByLabelText("Filter score"), "9");
   await waitFor(() => expect(new URLSearchParams(request.mock.calls.at(-1)![3]).getAll("filter")).toEqual(["score=9"]));
   expect(new URLSearchParams(request.mock.calls.at(-1)![3]).get("offset")).toBe("0");

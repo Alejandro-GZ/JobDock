@@ -56,6 +56,7 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await expect(page.getByRole("cell", {name:"Alpha",exact:true})).toBeVisible();
   await page.getByRole("button", {name:"Next page",exact:true}).click();
   await expect(page.getByRole("cell", {name:"Beta",exact:true})).toBeVisible();
+  await page.getByRole("button", {name:/^Filters/}).click();
   await page.getByLabel("Filter label").fill("Alpha");
   await expect(page.getByRole("cell", {name:"Alpha",exact:true})).toBeVisible();
   await expect(page.getByText("Page 1", {exact:true})).toBeVisible();

@@ -10,7 +10,8 @@ pagination visible. Only rows are virtualized: every visible column is rendered.
 Virtual pages use a stable 160px width per column with a minimum table width of
 100% of the viewport, so changing visible rows does not shift column widths and
 narrow widgets retain horizontal scrolling. The shared sticky header contains
-the same sort buttons and filter inputs.
+the same sort buttons. Point 22 moves filter inputs into the
+[shared toolbar](data-grid-toolbar.md).
 
 Rows use dynamic measurement and eight overscan rows per side. Initial height
 estimates follow density: compact 20px, normal 28px, comfortable 36px. The virtual

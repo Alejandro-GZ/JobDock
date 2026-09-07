@@ -31,6 +31,9 @@ retain their existing dedicated states.
 ## Presentation
 
 DataTable gains a compact `presentation` option and a `renderColumnFilter` slot.
+Point 22 moves DataGrid's filters and view controls into the shared
+[advanced toolbar](data-grid-toolbar.md); the header slot remains available to
+other consumers.
 The widget supplies units in headers, null/undefined as an em dash, objects as
 JSON, and string formatting for other values. Cell titles retain the full value.
 Compact, normal and comfortable padding and optional alternate row backgrounds

@@ -157,8 +157,17 @@ Each completed point gets its own verified commit.
   6 unit checks, 78 light/dark browser checks with axe and bounded row counts,
   plus offline rendering of a 400-row table. See
   [DataGrid virtualization](data-grid-virtualization.md).
-- Next: point 22 — add a shared advanced DataGrid toolbar for search, active
-  filters, clear filters, visibility, density, row count and reset view.
+- Point 22: implemented. Shared shadcn DataGridToolbar with server-backed
+  column search, active-filter count, clear filters, column visibility, density,
+  row count and reset view. Advanced filters move out of headers and include
+  hidden columns. Verified: production/report and Storybook builds, TypeScript
+  checks, 6 unit checks, 80 light/dark browser checks with axe and offline report
+  filtering/pagination/virtualization. See [DataGrid toolbar](data-grid-toolbar.md).
 
-Points 22–61 remain pending. CI execution on GitHub will be confirmed after push;
+## Phase 6 — Chart architecture
+
+- Next: point 23 — define common chart interfaces and adapters separating
+  JobDock domain data from chart components.
+
+Points 23–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

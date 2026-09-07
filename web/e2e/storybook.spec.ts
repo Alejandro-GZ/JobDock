@@ -169,17 +169,18 @@ for (const [variant, height] of [["page", 28], ["compact", 20], ["comfortable", 
     await surface.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(area.getByRole("cell", { name: "sample-501", exact: true })).toBeVisible();
     await expect(rows.first()).toHaveAttribute("data-index", "0");
-    await area.getByLabel("Filter sample").fill("sample-500");
+    await surface.getByRole("button", { name: /^Filters/ }).click();
+    await surface.getByLabel("Filter sample").fill("sample-500");
     await expect(surface.getByText("Page 1", { exact: true })).toBeVisible();
     await expect(area.locator("tbody")).not.toHaveAttribute("data-virtualized");
     await expect(area.getByRole("cell", { name: "sample-500", exact: true })).toBeVisible();
-    await area.getByLabel("Filter sample").fill("");
+    await surface.getByLabel("Filter sample").fill("");
     await expect(rows.first()).toHaveAttribute("data-index", "0");
     await surface.getByRole("button", { name: "Columns", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: "sample", exact: true }).click();
     await page.keyboard.press("Escape");
     await expect(surface.getByRole("button", { name: "Columns", exact: true })).toBeFocused();
-    await expect(area.getByLabel("Filter sample")).toHaveCount(0);
+    await expect(surface.getByLabel("Filter sample")).toBeVisible();
     await expect(rows.first().getByRole("cell")).toHaveCount(2);
     await area.getByRole("button", { name: "score", exact: true }).click();
     await expect(area.getByRole("columnheader", { name: /^score/ })).toHaveAttribute("aria-sort", "ascending");
@@ -190,6 +191,43 @@ for (const [variant, height] of [["page", 28], ["compact", 20], ["comfortable", 
   });
 }
 
+test("DataGrid toolbar searches server data, clears hidden filters and resets view", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "widgets-datagridwidget--default", info.project.name);
+  const surface = page.locator("[data-story-surface]");
+  await surface.getByRole("combobox", { name: "Search column" }).click();
+  await page.getByRole("option", { name: "label", exact: true }).click();
+  await surface.getByRole("searchbox", { name: "Search selected column" }).fill("cat");
+  await expect(surface.getByText("12 rows", { exact: true })).toBeVisible();
+  await expect(surface.getByRole("button", { name: "Filters 1", exact: true })).toBeVisible();
+  await surface.getByRole("button", { name: "Columns", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "label", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await surface.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(surface.getByText("24 rows", { exact: true })).toBeVisible();
+  await expect(surface.getByRole("searchbox")).toHaveValue("");
+  await surface.getByRole("button", { name: "score", exact: true }).click();
+  await expect(surface.locator("section")).toHaveAttribute("aria-busy", "false");
+  await surface.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(surface.getByText("Page 2", { exact: true })).toBeVisible();
+  const density = surface.getByRole("combobox", { name: "Density", exact: true });
+  await density.focus();
+  await page.keyboard.press("Enter");
+  const results = await new AxeBuilder({page}).include('[role="listbox"]').analyze();
+  expect(results.violations).toEqual([]);
+  await page.getByRole("option", { name: "Compact", exact: true }).click();
+  await expect(density).toBeFocused();
+  await expect(surface.locator("tbody td").first()).toHaveClass(/py-0\.5/);
+  await surface.getByRole("button", { name: "Reset view", exact: true }).click();
+  await expect(surface.getByText("Page 1", { exact: true })).toBeVisible();
+  await expect(surface.getByRole("columnheader")).toHaveCount(3);
+  await expect(surface.locator("th[aria-sort]")).toHaveCount(0);
+  await expect(density).toHaveText("Normal");
+  await expect(surface.getByRole("button", { name: "Clear filters", exact: true })).toBeDisabled();
+  await audit(page);
+  await page.screenshot({path: info.outputPath("toolbar-mobile.png"),fullPage:true});
+});
+
 test("DataGrid filters, paginates and updates sort", async ({ page }, info) => {
   const queries: URLSearchParams[] = [];
   page.on("request", request => { const url = new URL(request.url()); if (url.pathname.endsWith("/tables")) queries.push(url.searchParams); });
@@ -198,6 +236,7 @@ test("DataGrid filters, paginates and updates sort", async ({ page }, info) => {
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
   await expect.poll(() => queries.at(-1)?.get("offset")).toBe("10");
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Filter label").fill("cat");
   await expect(page.getByText("12 rows", { exact: true })).toBeVisible();
   await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
