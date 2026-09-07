@@ -57,6 +57,7 @@ function Grid({ jobID, attemptID, widget, onUpdate }: Props) {
   if (result.isError || !result.data) return <div role="alert" className="grid h-full place-items-center rounded-md border text-xs text-destructive">Table data could not be loaded.</div>;
   return <DataTable mode="server" label={result.data.name + " data grid"} data={result.data.items} columns={columns} getRowId={row => String(row.cursor)}
     rowCount={result.data.total} state={state} onStateChange={change} loading={result.isFetching}
+    virtualization={{ threshold: 100, rowSizing: "dynamic", rowHeight: widget.appearance?.density === "compact" ? 20 : widget.appearance?.density === "comfortable" ? 36 : 28, overscan: 8 }}
     presentation={{ density: widget.appearance?.density ?? "normal", striped: widget.appearance?.striped_rows ?? true }}
     renderColumnFilter={column => <Input aria-label={"Filter " + column.id} value={String(column.getFilterValue() ?? "")} onChange={event => column.setFilterValue(event.target.value)} className="mt-1 h-5 min-w-24 px-1 text-[9px]"/>}
     renderToolbar={table => <div className="flex h-8 shrink-0 items-center gap-1 border-b px-2">

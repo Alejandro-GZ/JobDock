@@ -27,3 +27,6 @@ export const HighCardinality: Story = { args: { widget: widget("data_grid", "gri
 export const Compact: Story = { args: { widget: { ...widget("data_grid"), appearance: { schema_version: 1, density: "compact", striped_rows: true } } } };
 export const Comfortable: Story = { args: { widget: { ...widget("data_grid"), appearance: { schema_version: 1, density: "comfortable", striped_rows: false } } } };
 export const SelectedColumns: Story = { args: { widget: { ...widget("data_grid"), table_columns: ["score"], table_sort_by: "score", table_sort_order: "desc" } } };
+export const VirtualPage: Story = { args: { widget: { ...widget("data_grid", "grid-large"), table_page_size: 500 } } };
+export const VirtualCompact: Story = { args: { widget: { ...widget("data_grid", "grid-large"), table_page_size: 500, appearance: { schema_version: 1, density: "compact", striped_rows: true } } } };
+export const VirtualComfortable: Story = { args: { widget: { ...widget("data_grid", "grid-large"), table_page_size: 500, appearance: { schema_version: 1, density: "comfortable", striped_rows: false } } } };

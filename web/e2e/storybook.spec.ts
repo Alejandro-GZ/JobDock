@@ -147,6 +147,49 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
   });
 }
 
+for (const [variant, height] of [["page", 28], ["compact", 20], ["comfortable", 36]] as const) {
+  test(`DataGrid virtual ${variant} preserves scrolling and server controls`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `widgets-datagridwidget--virtual-${variant}`, info.project.name);
+    const surface = page.locator("[data-story-surface]");
+    const area = surface.getByRole("region", { name: /scroll area/ });
+    const rows = area.locator("tbody tr[data-index]");
+    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    expect(await rows.count()).toBeLessThan(60);
+    expect(Math.abs((await rows.first().boundingBox())!.height - height)).toBeLessThan(2);
+    await expect(rows.nth(1)).toHaveClass(variant === "comfortable" ? /^(?!.*bg-muted\/25)/ : /bg-muted\/25/);
+    expect(await area.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    await area.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => area.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    await area.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(area.getByRole("cell", { name: "sample-500", exact: true })).toBeVisible();
+    expect(await rows.count()).toBeLessThan(60);
+    expect(Math.abs((await area.locator("thead").boundingBox())!.y - (await area.boundingBox())!.y)).toBeLessThan(2);
+    await surface.getByRole("button", { name: "Next page", exact: true }).click();
+    await expect(area.getByRole("cell", { name: "sample-501", exact: true })).toBeVisible();
+    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    await area.getByLabel("Filter sample").fill("sample-500");
+    await expect(surface.getByText("Page 1", { exact: true })).toBeVisible();
+    await expect(area.locator("tbody")).not.toHaveAttribute("data-virtualized");
+    await expect(area.getByRole("cell", { name: "sample-500", exact: true })).toBeVisible();
+    await area.getByLabel("Filter sample").fill("");
+    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    await surface.getByRole("button", { name: "Columns", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "sample", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(surface.getByRole("button", { name: "Columns", exact: true })).toBeFocused();
+    await expect(area.getByLabel("Filter sample")).toHaveCount(0);
+    await expect(rows.first().getByRole("cell")).toHaveCount(2);
+    await area.getByRole("button", { name: "score", exact: true }).click();
+    await expect(area.getByRole("columnheader", { name: /^score/ })).toHaveAttribute("aria-sort", "ascending");
+    await expect(surface.locator("section")).toHaveAttribute("aria-busy", "false");
+    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    await audit(page);
+    await page.screenshot({ path: info.outputPath("grid-virtual-mobile.png"), fullPage: true });
+  });
+}
+
 test("DataGrid filters, paginates and updates sort", async ({ page }, info) => {
   const queries: URLSearchParams[] = [];
   page.on("request", request => { const url = new URL(request.url()); if (url.pathname.endsWith("/tables")) queries.push(url.searchParams); });

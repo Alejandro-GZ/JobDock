@@ -13,6 +13,10 @@ test("renders a multi-dashboard report without network access", async ({ page },
     {id:"overview",name:"Training overview",is_default:true,schema_version:1,updated_at:generatedAt,config:{appearance:{schema_version:1,palette:{id:"ocean",version:1}},widgets:[{id:"loss",type:"lineplot",title:"Loss",grid_columns:12,size:{columns:8,rows:6},position:{x:0,y:0},sources:[{kind:"metric",name:"loss"},{kind:"metric",name:"accuracy"}],x_axis:"step"},{id:"progress",type:"progress",grid_columns:12,size:{columns:4,rows:6},position:{x:8,y:0},sources:[{kind:"progress",name:"progress"}]}]}},
     {id:"quality",name:"Quality",is_default:false,schema_version:1,updated_at:generatedAt,config:{appearance:{schema_version:1,palette:{id:"forest",version:1}},widgets:[{id:"confusion",type:"confusion_matrix",title:"Confusion matrix",grid_columns:12,size:{columns:7,rows:6},position:{x:0,y:0},sources:[{kind:"matrix",name:"confusion"}]},{id:"logs",type:"logs",title:"Logs",grid_columns:12,size:{columns:5,rows:6},position:{x:7,y:0},sources:[{kind:"log",name:"stdout"},{kind:"log",name:"stderr"}]}]}}
   ,{id:"table",name:"Table",is_default:false,schema_version:1,updated_at:generatedAt,config:{widgets:[{id:"results",type:"data_grid",title:"Results",grid_columns:12,size:{columns:12,rows:6},position:{x:0,y:0},sources:[{kind:"table",name:"results"}],table_page_size:1}]}}],sources:{metrics:[{name:"loss",unit:"ratio",points:[{captured_at:"2026-08-29T11:59:00Z",step:1,value:.8,sample_count:1},{captured_at:"2026-08-29T12:00:00Z",step:2,value:.4,sample_count:1}],last:.4,min:.4,max:.8,avg:.6,sample_count:2},{name:"accuracy",unit:"ratio",points:[{captured_at:"2026-08-29T11:59:00Z",step:1,value:.7,sample_count:1},{captured_at:"2026-08-29T12:00:00Z",step:2,value:.925,sample_count:1}],last:.925,min:.7,max:.925,avg:.8125,sample_count:2}],resources:[],matrices:{confusion:{id:1,attempt_id:"attempt-1",name:"confusion",matrix_type:"confusion_matrix",values:[[18,2],[1,19]],row_labels:["actual 0","actual 1"],column_labels:["predicted 0","predicted 1"]}},distributions:{},tables:{results:{attempt_id:"attempt-1",name:"results",subtype:"table",columns:[{name:"label",type:"string"},{name:"score",type:"number",unit:"ms"}],total:2,items:[{cursor:1,timestamp:generatedAt,values:{label:"Alpha",score:2}},{cursor:2,timestamp:generatedAt,values:{label:"Beta",score:1}}]}},logs:{stdout:"training complete\naccuracy=0.925\n",stderr:"warning: final batch retried\n"},log_fragments:[{stream:"stdout",text:"training complete\n"},{stream:"stderr",text:"warning: final batch retried\n"},{stream:"stdout",text:"accuracy=0.925\n"}],progress:{attempt_id:"attempt-1",global_progress:1,milestones:[],reached:[]},checkpoints:[]},warnings:[]};
+  manifest.sources.tables.results.items.push(...Array.from({length:398}, (_, index) => ({cursor:index+3,timestamp:generatedAt,values:{label:`Result ${index+3}`,score:index}})));
+  manifest.sources.tables.results.total = 400;
+  const tableDashboard = manifest.dashboards[2];
+  manifest.dashboards.push({...tableDashboard,id:"virtual-table",name:"Virtual table",config:{widgets:[{...tableDashboard.config.widgets[0],table_page_size:500}]}});
   const encoded=Buffer.from(JSON.stringify(manifest)).toString("base64");
   const safeRuntime=runtime.replaceAll("</script","<\\/script");
   const hash=createHash("sha256").update(safeRuntime).digest("base64");
@@ -55,5 +59,12 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await page.getByLabel("Filter label").fill("Alpha");
   await expect(page.getByRole("cell", {name:"Alpha",exact:true})).toBeVisible();
   await expect(page.getByText("Page 1", {exact:true})).toBeVisible();
+  await page.getByRole("tab", {name:"Virtual table",exact:true}).click();
+  const virtualArea = page.getByRole("region", {name:"results data grid scroll area"});
+  await expect(virtualArea.locator("tbody")).toHaveAttribute("data-virtualized","true");
+  expect(await virtualArea.locator("tr[data-index]").count()).toBeLessThan(60);
+  await virtualArea.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(virtualArea.getByRole("cell", {name:"Result 400",exact:true})).toBeVisible();
+  expect(runtimeErrors).toEqual([]);
   expect(externalRequests).toEqual([]);
 });

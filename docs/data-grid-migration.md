@@ -36,7 +36,8 @@ JSON, and string formatting for other values. Cell titles retain the full value.
 Compact, normal and comfortable padding and optional alternate row backgrounds
 are preserved. The column selector retains its Radix keyboard/focus behavior.
 Sorting is exposed through `aria-sort`, and the table scroll area is labelled and
-keyboard focusable. Virtualization is not enabled in this widget until point 21.
+keyboard focusable. Point 21 enables [row virtualization](data-grid-virtualization.md)
+for responses containing at least 100 rows.
 
 ## Verification and bundle impact
 

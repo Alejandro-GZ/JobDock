@@ -17,9 +17,10 @@ export type TableVirtualization = {
   overscan?: number;
 };
 
-export function VirtualTableBody<T extends RowData>({ rows, columns, headerRows, scrollRef, options }: {
+export function VirtualTableBody<T extends RowData>({ rows, columns, headerRows, scrollRef, options, cellClassName, striped }: {
   rows: ReturnType<DataTableInstance<T>["getRowModel"]>["rows"];
   columns: number; headerRows: number; scrollRef: RefObject<HTMLDivElement | null>; options: TableVirtualization;
+  cellClassName?: string; striped?: boolean;
 }) {
   const [margin, setMargin] = useState(0);
   const dynamic = options.rowSizing !== "fixed", height = options.rowHeight ?? 44;
@@ -57,8 +58,8 @@ export function VirtualTableBody<T extends RowData>({ rows, columns, headerRows,
     {spacer(top)}
     {items.map(item => {
       const row = rows[item.index];
-      return <TableRow key={row.id} data-index={item.index} ref={dynamic ? virtualizer.measureElement : undefined} aria-rowindex={headerRows + item.index + 1}>
-        {row.getVisibleCells().map(cell => <TableCell key={cell.id} style={dynamic ? { overflowWrap: "anywhere" } : { padding: 0 }}>
+      return <TableRow key={row.id} className={striped && item.index % 2 === 1 ? "bg-muted/25" : undefined} data-index={item.index} ref={dynamic ? virtualizer.measureElement : undefined} aria-rowindex={headerRows + item.index + 1}>
+        {row.getVisibleCells().map(cell => <TableCell key={cell.id} className={cellClassName} style={dynamic ? (cellClassName ? undefined : { overflowWrap: "anywhere" }) : { padding: 0 }}>
           {dynamic ? flexRender(cell.column.columnDef.cell, cell.getContext()) : <div className="overflow-hidden px-3 py-2.5" style={{ height: height - 1 }}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>}
         </TableCell>)}
       </TableRow>;

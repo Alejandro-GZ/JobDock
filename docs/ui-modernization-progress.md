@@ -150,7 +150,15 @@ Each completed point gets its own verified commit.
   production/report and Storybook builds, TypeScript checks, 6 unit checks,
   66 browser checks with axe and offline report pagination/filtering. See
   [DataGrid migration](data-grid-migration.md), including bundle impact.
-- Next: point 21 — apply row virtualization to DataGridWidget for large pages.
+- Point 21: implemented. DataGridWidget virtualizes page responses with at least
+  100 rows, preserving density, stripes, sticky headers, horizontal scrolling,
+  filters, column selection and keyboard controls. Its viewport fills the widget
+  body. Verified: production/report and Storybook builds, TypeScript checks,
+  6 unit checks, 78 light/dark browser checks with axe and bounded row counts,
+  plus offline rendering of a 400-row table. See
+  [DataGrid virtualization](data-grid-virtualization.md).
+- Next: point 22 — add a shared advanced DataGrid toolbar for search, active
+  filters, clear filters, visibility, density, row count and reset view.
 
-Points 21–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 22–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
