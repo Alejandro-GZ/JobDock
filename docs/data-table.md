@@ -2,8 +2,9 @@
 
 `web/src/components/data-table.tsx` provides the point 18 foundation using
 TanStack Table 9 and JobDock's Table, Button and Skeleton primitives. It has no
-API, query, router or DataGridWidget dependency. Existing tables migrate in later
-backlog points. Point 19 adds the optional virtual row renderer described below.
+API, query or router dependency. DataGridWidget adopts this foundation in point 20;
+see [DataGrid migration](data-grid-migration.md) for its server adapter and compact
+presentation. Point 19 adds the optional virtual row renderer described below.
 
 ## Columns and client data
 

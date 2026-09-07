@@ -148,15 +148,37 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
 }
 
 test("DataGrid filters, paginates and updates sort", async ({ page }, info) => {
+  const queries: URLSearchParams[] = [];
+  page.on("request", request => { const url = new URL(request.url()); if (url.pathname.endsWith("/tables")) queries.push(url.searchParams); });
   await open(page, "widgets-datagridwidget--default", info.project.name);
   await expect(page.getByText("24 rows", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect.poll(() => queries.at(-1)?.get("offset")).toBe("10");
   await page.getByLabel("Filter label").fill("cat");
   await expect(page.getByText("12 rows", { exact: true })).toBeVisible();
   await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+  expect(queries.at(-1)?.getAll("filter")).toEqual(["label=cat"]);
+  expect(queries.at(-1)?.get("offset")).toBe("0");
   await page.getByRole("button", { name: "score", exact: true }).click();
-  await expect(page.getByRole("button", { name: "score ↑", exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /^score/ })).toHaveAttribute("aria-sort", "ascending");
+  await expect.poll(() => queries.at(-1)?.get("sort")).toBe("score");
+  await expect(page.locator("[data-story-surface] section")).toHaveAttribute("aria-busy", "false");
+  await page.getByRole("button", { name: "score", exact: true }).click();
+  await expect.poll(() => queries.at(-1)?.get("order")).toBe("desc");
+});
+
+test("DataGrid keeps its last visible column and restores hidden columns", async ({ page }, info) => {
+  await open(page, "widgets-datagridwidget--selected-columns", info.project.name);
+  const surface = page.locator("[data-story-surface]");
+  await expect(surface.getByRole("columnheader")).toHaveCount(1);
+  await surface.getByRole("button", { name: "Columns", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "score", exact: true }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "score", exact: true })).toBeChecked();
+  await page.getByRole("menuitemcheckbox", { name: "label", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(surface.getByRole("columnheader")).toHaveCount(2);
+  await audit(page);
 });
 
 test("Large fixture uses real server pagination and missing values remain visible", async ({ page }, info) => {

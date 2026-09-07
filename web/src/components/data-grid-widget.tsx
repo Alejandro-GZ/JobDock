@@ -1,27 +1,78 @@
-import {useMemo,useState} from "react";
-import {useQuery} from "@tanstack/react-query";
-import {Columns3,ChevronLeft,ChevronRight} from "lucide-react";
-import {api} from "@/api";
-import {Button} from "@/components/ui/button";
-import {DropdownMenu,DropdownMenuContent,DropdownMenuCheckboxItem,DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
-import {Input} from "@/components/ui/input";
-import type {DashboardWidget} from "@/lib/dashboard-widgets";
+import { useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
+import { Columns3 } from "lucide-react";
+import { api } from "@/api";
+import { DataTable, dataTableState, type DataTableColumn, type DataTableState } from "./data-table";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import type { DashboardWidget } from "@/lib/dashboard-widgets";
+import type { TableRow } from "@/types";
 
-export function DataGridWidget({jobID,attemptID,widget,onUpdate}:{jobID:string;attemptID:string;widget:DashboardWidget;onUpdate:(widget:DashboardWidget)=>void}){
-  const source=widget.sources[0],pageSize=widget.table_page_size??50,[page,setPage]=useState(0),[filters,setFilters]=useState<Record<string,string>>({});
-  const query=useMemo(()=>{const params=new URLSearchParams({limit:String(pageSize),offset:String(page*pageSize),order:widget.table_sort_order??"asc"});if(widget.table_sort_by)params.set("sort",widget.table_sort_by);for(const [key,value] of Object.entries(filters))if(value)params.append("filter",`${key}=${value}`);return params.toString()},[page,pageSize,widget.table_sort_by,widget.table_sort_order,filters]);
-  const table=useQuery({queryKey:["job-table",jobID,attemptID,source?.name,query],queryFn:()=>api.table(jobID,attemptID,source!.name,query),enabled:!!source});
-  if(table.isLoading)return <div className="h-full animate-pulse rounded-md border bg-muted/20"/>;
-  if(table.isError||!table.data)return <div role="alert" className="grid h-full place-items-center rounded-md border text-xs text-destructive">Table data could not be loaded.</div>;
-  const available=table.data.columns,selected=widget.table_columns?.length?available.filter(column=>widget.table_columns!.includes(column.name)):available;
-  const toggleColumn=(name:string,checked:boolean)=>{const names=new Set(selected.map(column=>column.name));if(checked)names.add(name);else if(names.size>1)names.delete(name);onUpdate({...widget,table_columns:[...names]})};
-  const sort=(name:string)=>onUpdate({...widget,table_sort_by:name,table_sort_order:widget.table_sort_by===name&&widget.table_sort_order!=="desc"?"desc":"asc"});
-  const density=widget.appearance?.density??"normal",cellPadding=density==="compact"?"px-1 py-0.5":density==="comfortable"?"px-3 py-2.5":"px-2 py-1.5",striped=widget.appearance?.striped_rows??true;
-  return <section className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-md border bg-card" aria-label={`${table.data.name} data grid`}>
-    <div className="flex h-8 shrink-0 items-center gap-1 border-b px-2"><span className="truncate text-[10px] text-muted-foreground">{table.data.total.toLocaleString()} rows</span><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="ml-auto h-6 px-2 text-[10px]"><Columns3 className="mr-1 size-3"/>Columns</Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">{available.map(column=><DropdownMenuCheckboxItem key={column.name} onSelect={event=>event.preventDefault()} onCheckedChange={checked=>toggleColumn(column.name,checked===true)} checked={selected.some(item=>item.name===column.name)}>{column.name}</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu></div>
-    <div className="min-h-0 flex-1 overflow-auto"><table className="w-max min-w-full border-collapse text-[10px]"><thead className="sticky top-0 z-10 bg-card"><tr>{selected.map(column=><th key={column.name} className="min-w-28 border-b border-r p-1 text-left font-medium"><button type="button" className="flex w-full items-center gap-1" onClick={()=>sort(column.name)}>{column.name}{column.unit&&<span className="font-normal text-muted-foreground">({column.unit})</span>}{widget.table_sort_by===column.name&&(widget.table_sort_order==="desc"?" ↓":" ↑")}</button><Input aria-label={`Filter ${column.name}`} value={filters[column.name]??""} onChange={event=>{setPage(0);setFilters(current=>({...current,[column.name]:event.target.value}))}} className="mt-1 h-5 min-w-24 px-1 text-[9px]"/></th>)}</tr></thead><tbody>{table.data.items.map((row,index)=><tr key={row.cursor} className={striped&&index%2===1?"bg-muted/25":undefined} style={{contentVisibility:"auto",containIntrinsicSize:"24px"}}>{selected.map(column=><td key={column.name} title={formatCell(row.values[column.name])} className={`max-w-80 truncate border-b border-r ${cellPadding}`}>{formatCell(row.values[column.name])}</td>)}</tr>)}</tbody></table>{table.data.items.length===0&&<div className="grid h-24 place-items-center text-xs text-muted-foreground">No matching rows.</div>}</div>
-    <div className="flex h-7 shrink-0 items-center justify-end gap-1 border-t px-2 text-[10px]"><span>Page {page+1}</span><Button aria-label="Previous page" size="icon" variant="ghost" className="size-5" disabled={page===0} onClick={()=>setPage(value=>value-1)}><ChevronLeft className="size-3"/></Button><Button aria-label="Next page" size="icon" variant="ghost" className="size-5" disabled={(page+1)*pageSize>=table.data.total} onClick={()=>setPage(value=>value+1)}><ChevronRight className="size-3"/></Button></div>
-  </section>
+type Props = { jobID: string; attemptID: string; widget: DashboardWidget; onUpdate: (widget: DashboardWidget) => void };
+export function DataGridWidget(props: Props) {
+  return <Grid key={JSON.stringify([props.jobID, props.attemptID, props.widget.sources[0]?.name])} {...props}/>;
 }
 
-function formatCell(value:unknown){if(value==null)return"—";if(typeof value==="object")return JSON.stringify(value);return String(value)}
+function Grid({ jobID, attemptID, widget, onUpdate }: Props) {
+  const source = widget.sources[0], pageSize = widget.table_page_size ?? 50;
+  const [local, setLocal] = useState(dataTableState);
+  useEffect(() => {
+    setLocal(previous => previous.pagination.pageIndex === 0 ? previous : { ...previous, pagination: { ...previous.pagination, pageIndex: 0 } });
+  }, [pageSize, widget.table_sort_by, widget.table_sort_order]);
+  const state: DataTableState = {
+    ...local,
+    pagination: { pageIndex: local.pagination.pageIndex, pageSize },
+    sorting: widget.table_sort_by ? [{ id: widget.table_sort_by, desc: widget.table_sort_order === "desc" }] : [],
+  };
+  const query = dataGridQuery(state);
+  const result = useQuery({ queryKey: ["job-table", jobID, attemptID, source?.name, query], queryFn: () => api.table(jobID, attemptID, source!.name, query), enabled: !!source, placeholderData: keepPreviousData });
+  const available = result.data?.columns;
+  const columns = useMemo<DataTableColumn<TableRow>[]>(() => (available ?? []).map(column => ({
+    id: column.name, accessorFn: row => row.values[column.name], sortDescFirst: false,
+    header: () => <>{column.name}{column.unit && <span className="font-normal text-muted-foreground"> ({column.unit})</span>}</>,
+    cell: ({ getValue }) => { const text = formatCell(getValue()); return <span title={text}>{text}</span>; },
+  })), [available]);
+  const selected = widget.table_columns?.filter(name => available?.some(column => column.name === name));
+  state.columnVisibility = Object.fromEntries((available ?? []).map(column => [column.name, !selected?.length || selected.includes(column.name)]));
+  const change: OnChangeFn<DataTableState> = updater => {
+    const next = functionalUpdate(updater, state);
+    setLocal(next);
+    const sorting = next.sorting[0], before = state.sorting[0];
+    const sortingChanged = sorting?.id !== before?.id || sorting?.desc !== before?.desc;
+    const visibilityChanged = (available ?? []).some(column => next.columnVisibility[column.name] !== state.columnVisibility[column.name]);
+    if (sortingChanged || visibilityChanged) onUpdate({
+      ...widget,
+      ...(sortingChanged ? { table_sort_by: sorting?.id, table_sort_order: sorting?.desc ? "desc" : "asc" } : {}),
+      ...(visibilityChanged ? { table_columns: (available ?? []).filter(column => next.columnVisibility[column.name] !== false).map(column => column.name) } : {}),
+    });
+  };
+  useEffect(() => {
+    if (!result.data || result.isPlaceholderData) return;
+    const last = Math.max(0, Math.ceil(result.data.total / pageSize) - 1);
+    setLocal(previous => previous.pagination.pageIndex > last ? { ...previous, pagination: { ...previous.pagination, pageIndex: last } } : previous);
+  }, [result.data, result.isPlaceholderData, pageSize]);
+  if (result.isLoading) return <div role="status" aria-label="Loading table" className="h-full animate-pulse rounded-md border bg-muted/20"/>;
+  if (result.isError || !result.data) return <div role="alert" className="grid h-full place-items-center rounded-md border text-xs text-destructive">Table data could not be loaded.</div>;
+  return <DataTable mode="server" label={result.data.name + " data grid"} data={result.data.items} columns={columns} getRowId={row => String(row.cursor)}
+    rowCount={result.data.total} state={state} onStateChange={change} loading={result.isFetching}
+    presentation={{ density: widget.appearance?.density ?? "normal", striped: widget.appearance?.striped_rows ?? true }}
+    renderColumnFilter={column => <Input aria-label={"Filter " + column.id} value={String(column.getFilterValue() ?? "")} onChange={event => column.setFilterValue(event.target.value)} className="mt-1 h-5 min-w-24 px-1 text-[9px]"/>}
+    renderToolbar={table => <div className="flex h-8 shrink-0 items-center gap-1 border-b px-2">
+      <span className="truncate text-[10px] text-muted-foreground">{result.data!.total.toLocaleString()} rows</span>
+      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="ml-auto h-6 px-2 text-[10px]"><Columns3 className="mr-1 size-3"/>Columns</Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">{table.getAllLeafColumns().map(column => <DropdownMenuCheckboxItem key={column.id} onSelect={event => event.preventDefault()} checked={column.getIsVisible()}
+          onCheckedChange={checked => { if (checked || table.getVisibleLeafColumns().length > 1) column.toggleVisibility(checked === true); }}>{column.id}</DropdownMenuCheckboxItem>)}</DropdownMenuContent>
+      </DropdownMenu>
+    </div>}/>;
+}
+
+export function dataGridQuery(state: DataTableState) {
+  const sort = state.sorting[0];
+  const params = new URLSearchParams({ limit: String(state.pagination.pageSize), offset: String(state.pagination.pageIndex * state.pagination.pageSize), order: sort?.desc ? "desc" : "asc" });
+  if (sort) params.set("sort", sort.id);
+  for (const filter of state.columnFilters) if (filter.value !== "" && filter.value != null) params.append("filter", filter.id + "=" + String(filter.value));
+  return params.toString();
+}
+export function formatCell(value: unknown) { if (value == null) return "—"; if (typeof value === "object") return JSON.stringify(value); return String(value); }

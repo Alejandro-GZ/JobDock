@@ -24,3 +24,6 @@ export const NegativeValues: Story = { args: { widget: widget("data_grid", "grid
 export const MissingValues: Story = { args: { widget: widget("data_grid", "grid-missing") } };
 export const ExtremeValues: Story = { args: { widget: widget("data_grid", "grid-extreme") } };
 export const HighCardinality: Story = { args: { widget: widget("data_grid", "grid-high-cardinality") } };
+export const Compact: Story = { args: { widget: { ...widget("data_grid"), appearance: { schema_version: 1, density: "compact", striped_rows: true } } } };
+export const Comfortable: Story = { args: { widget: { ...widget("data_grid"), appearance: { schema_version: 1, density: "comfortable", striped_rows: false } } } };
+export const SelectedColumns: Story = { args: { widget: { ...widget("data_grid"), table_columns: ["score"], table_sort_by: "score", table_sort_order: "desc" } } };

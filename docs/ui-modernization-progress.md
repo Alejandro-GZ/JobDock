@@ -143,8 +143,14 @@ Each completed point gets its own verified commit.
   production/report and Storybook builds, TypeScript checks, 4 unit tests and
   26 browser checks with axe, including 5,000-row scrolling, bounded DOM counts,
   keyboard access and mobile resize. See [Virtual rows](data-table.md#virtual-rows-point-19).
-- Next: point 20 — migrate DataGridWidget to the shared TanStack Table foundation
-  while preserving API-backed sorting, filtering and pagination.
+- Point 20: implemented. DataGridWidget delegates sorting, filters, visibility
+  and pagination to the shared TanStack Table in server mode, preserving the
+  external props/API and persisted widget settings. Units, formatting, density,
+  striped rows and keyboard column selection remain available. Verified:
+  production/report and Storybook builds, TypeScript checks, 6 unit checks,
+  66 browser checks with axe and offline report pagination/filtering. See
+  [DataGrid migration](data-grid-migration.md), including bundle impact.
+- Next: point 21 — apply row virtualization to DataGridWidget for large pages.
 
-Points 20–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 21–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
