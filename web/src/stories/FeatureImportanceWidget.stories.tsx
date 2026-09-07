@@ -13,3 +13,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const SignedWithLongLabels: Story = { args: { widget: widget("feature_importance", "importance-signed") } };
+export const Loading: Story = { args: { widget: widget("feature_importance", "fixture-loading") } };
+export const Empty: Story = { args: { widget: widget("feature_importance", "grid-empty") } };
+export const Error: Story = { args: { widget: widget("feature_importance", "fixture-error") } };

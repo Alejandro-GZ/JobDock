@@ -17,6 +17,12 @@ test("renders a multi-dashboard report without network access", async ({ page },
   manifest.sources.tables.results.total = 400;
   const tableDashboard = manifest.dashboards[2];
   manifest.dashboards.push({...tableDashboard,id:"virtual-table",name:"Virtual table",config:{widgets:[{...tableDashboard.config.widgets[0],table_page_size:500}]}});
+  for (const row of manifest.sources.tables.results.items) Object.assign(row.values, {feature:`Feature ${row.values.label}`,value:row.values.score,actual:row.values.score,prediction:row.values.score+1});
+  manifest.sources.tables.results.columns.push({name:"feature",type:"string"}, {name:"value",type:"number",unit:"ms"}, {name:"actual",type:"number",unit:"ms"}, {name:"prediction",type:"number",unit:"ms"});
+  manifest.dashboards.push({...tableDashboard,id:"charts",name:"Charts",config:{widgets:[
+    {...tableDashboard.config.widgets[0],id:"importance",type:"feature_importance",size:{columns:6,rows:6}},
+    {...tableDashboard.config.widgets[0],id:"regression",type:"prediction_vs_actual",size:{columns:6,rows:6},position:{x:6,y:0}},
+  ]}});
   const encoded=Buffer.from(JSON.stringify(manifest)).toString("base64");
   const safeRuntime=runtime.replaceAll("</script","<\\/script");
   const hash=createHash("sha256").update(safeRuntime).digest("base64");
@@ -66,6 +72,9 @@ test("renders a multi-dashboard report without network access", async ({ page },
   expect(await virtualArea.locator("tr[data-index]").count()).toBeLessThan(60);
   await virtualArea.evaluate(el => { el.scrollTop = el.scrollHeight; });
   await expect(virtualArea.getByRole("cell", {name:"Result 400",exact:true})).toBeVisible();
+  await page.getByRole("tab", {name:"Charts",exact:true}).click();
+  await expect(page.getByRole("region", {name:"Feature importance values"})).toBeVisible();
+  await expect(page.getByRole("img", {name:"Prediction versus actual scatter with 400 points"})).toBeVisible();
   expect(runtimeErrors).toEqual([]);
   expect(externalRequests).toEqual([]);
 });

@@ -13,3 +13,6 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const SignedResiduals: Story = { args: { widget: widget("residual_plot", "regression-residuals") } };
 export const Residuals: Story = { args: { widget: widget("residual_plot", "prediction_vs_actual") } };
+export const Loading: Story = { args: { widget: widget("prediction_vs_actual", "fixture-loading") } };
+export const Empty: Story = { args: { widget: widget("prediction_vs_actual", "grid-empty") } };
+export const Error: Story = { args: { widget: widget("prediction_vs_actual", "fixture-error") } };

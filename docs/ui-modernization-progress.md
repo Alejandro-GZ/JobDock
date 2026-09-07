@@ -166,8 +166,16 @@ Each completed point gets its own verified commit.
 
 ## Phase 6 — Chart architecture
 
-- Next: point 23 — define common chart interfaces and adapters separating
-  JobDock domain data from chart components.
+- Point 23: implemented. Common typed chart models, lifecycle/theme boundary
+  and pure domain adapters, used by FeatureImportanceWidget and
+  RegressionDiagnosticsWidget. Controllers keep API/query state; renderers own
+  geometry and interactions. Units, palettes, tooltips, legend, axis formatting
+  and residual semantics remain explicit. Verified: production/report and
+  Storybook builds, TypeScript checks, 4 adapter tests, 26 light/dark browser
+  cases with axe and both widgets in the offline report. See
+  [Chart architecture](chart-architecture.md).
+- Next: point 24 — add shadcn Charts/Recharts wrappers for simple line, area,
+  bar and scatter charts with JobDock themes, tooltips and legends.
 
-Points 23–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 24–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }, info) => {
   // Only the explicit error fixture may produce the browser's HTTP 503 diagnostic.
   page.on("console", message => {
     if (message.type() !== "error") return;
-    if (info.title === "widgets-datagridwidget--error" && /^Failed to load resource: the server responded with a status of 503/.test(message.text())) return;
+    if (/^widgets-(datagridwidget|featureimportancewidget|regressiondiagnosticswidget)--error$/.test(info.title) && /^Failed to load resource: the server responded with a status of 503/.test(message.text())) return;
     errors.push(message.text());
   });
   page.on("response", response => {
@@ -120,6 +120,13 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
   test(entry.id, async ({ page }, info) => {
     await open(page, entry.id, info.project.name);
     const surface = page.locator("[data-story-surface]");
+    if (/^widgets-(featureimportancewidget|regressiondiagnosticswidget)--(loading|empty|error)$/.test(entry.id)) {
+      if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status", {name:"Loading chart"})).toBeVisible();
+      else if (entry.id.endsWith("--error")) { await expect(surface.getByRole("alert")).toHaveText("Chart data could not be loaded."); expect(expectedFailures.get(page)).toBe(1); }
+      else await expect(surface.getByRole("status")).toHaveText(entry.id.includes("featureimportance") ? "No feature importance values." : "No regression observations.");
+      await audit(page);
+      return;
+    }
     if (entry.id === "widgets-datagridwidget--loading") {
       await expect(surface.locator(".animate-pulse")).toBeVisible();
       await expect(surface.getByRole("alert")).toHaveCount(0);
@@ -334,6 +341,31 @@ test("Job actions menu is accessible when open", async ({ page }, info) => {
   await audit(page);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
+});
+
+test("Chart adapters preserve importance controls and regression resize", async ({ page }, info) => {
+  const queries: URLSearchParams[] = [];
+  page.on("request", request => { const url = new URL(request.url()); if (url.pathname.endsWith("/tables")) queries.push(url.searchParams); });
+  await open(page, "widgets-featureimportancewidget--signed-with-long-labels", info.project.name);
+  await page.getByLabel("Feature count").selectOption("10");
+  await expect.poll(() => queries.at(-1)?.get("limit")).toBe("10");
+  await page.getByRole("button", { name: "Next importance page" }).click();
+  await expect.poll(() => queries.at(-1)?.get("offset")).toBe("10");
+  await page.getByRole("button", { name: "Signed", exact: true }).click();
+  await expect.poll(() => queries.at(-1)?.get("absolute")).toBe("true");
+  expect(queries.at(-1)?.get("offset")).toBe("0");
+  await expect(page.getByRole("button", { name: "Magnitude", exact: true })).toBeVisible();
+  await open(page, "widgets-regressiondiagnosticswidget--default", info.project.name);
+  const chart = page.getByRole("img", { name: /^Prediction versus actual scatter/ });
+  const dimensions = await chart.getAttribute("data-plot-size");
+  const [width, height] = dimensions!.split("x");
+  expect(width).toBe(height);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(chart).not.toHaveAttribute("data-plot-size", dimensions!);
+  expect(await chart.locator("circle title").first().textContent()).toMatch(/x .*y /);
+  expect(await chart.getAttribute("viewBox")).not.toMatch(/NaN|Infinity/);
+  await audit(page);
+  await page.screenshot({ path: info.outputPath("chart-mobile.png"), fullPage: true });
 });
 
 test("Scrollable feature values and chart markers are keyboard reachable", async ({ page }, info) => {
