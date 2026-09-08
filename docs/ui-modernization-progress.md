@@ -181,8 +181,16 @@ Each completed point gets its own verified commit.
   dismisses stale tooltips without losing keyboard focus. Verified: production/
   report and Storybook builds, TypeScript checks, 6 unit checks and 30 light/dark
   browser cases with axe and narrow-screen interaction. See [Simple charts](recharts.md).
-- Next: point 25 — add Apache ECharts with an internal React wrapper for init,
-  resize, disposal, theme, option updates and loading.
+- Point 25: implemented. Apache ECharts 6.1.0 with an internal EChart component
+  for SVG/canvas initialization, container resize, disposal, theme replacement,
+  complete option updates, accessible loading and live reduced-motion support.
+  Hidden containers defer initialization; StrictMode and remounts clean up every
+  instance and observer. Verified: production/report and Storybook builds,
+  TypeScript checks, 4 lifecycle unit tests and 14 light/dark browser cases with
+  axe, mobile resize and hidden panel/option/theme/loading/remount interactions.
+  See [ECharts engine boundary](echarts.md).
+- Next: point 26 — create the JobDock ECharts theme by mapping design-system
+  variables to chart backgrounds, text, axes, grids, tooltips and palettes.
 
-Points 25–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 26–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

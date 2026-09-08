@@ -36,6 +36,33 @@ async function open(page: Page, id: string, theme: string) {
   if (!id.endsWith("--loading")) await expect(page.locator("[data-story-surface] .animate-pulse")).toHaveCount(0);
 }
 
+test("EChart lifecycle initializes hidden panels, updates, resizes and remounts", async ({ page }, info) => {
+  await open(page, "charts-echart--lifecycle", info.project.name);
+  const chart = page.getByRole("img", { name: "Lifecycle preview" });
+  await expect(chart).not.toBeVisible();
+  await page.getByRole("button", { name: "Toggle visibility" }).click();
+  await expect(chart.locator("svg")).toBeVisible();
+  await page.getByRole("button", { name: "Update option" }).click();
+  await expect(chart).toContainText("Updated preview");
+  await page.getByRole("button", { name: "Toggle theme" }).click();
+  await expect(chart).toContainText("Updated preview");
+  await expect(chart.locator("svg")).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Toggle loading" }).click();
+  await expect(page.getByRole("status")).toHaveText("Loading chart");
+  await page.getByRole("button", { name: "Toggle loading" }).click();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect.poll(async () => (await chart.locator("svg").boundingBox())!.width).toBeLessThan(320);
+  await page.getByRole("button", { name: "Toggle mount" }).click();
+  await expect(chart).toHaveCount(0);
+  await page.getByRole("button", { name: "Toggle mount" }).click();
+  await expect(chart.locator("svg")).toBeVisible();
+  await expect(chart).toContainText("Updated preview");
+  await audit(page);
+  await page.screenshot({ path: info.outputPath("echart-mobile.png"), fullPage: true });
+});
+
 for (const kind of ["line", "area", "bar", "scatter"]) {
   test(`Simple chart ${kind} tooltip, keyboard and resize`, async ({ page }, info) => {
     await open(page, `charts-simplecharts--${kind}`, info.project.name);
@@ -153,6 +180,13 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
       else if (entry.id.endsWith("--error")) { await expect(surface.getByRole("alert")).toHaveText("Chart data could not be loaded."); expect(expectedFailures.get(page)).toBe(1); }
       else await expect(surface.getByRole("status")).toHaveText(entry.id.includes("featureimportance") ? "No feature importance values." : "No regression observations.");
       await audit(page);
+      return;
+    }
+    if (entry.id.startsWith("charts-echart--")) {
+      if (!entry.id.endsWith("--lifecycle")) await expect(surface.getByRole("img").locator("svg, canvas").first()).toBeVisible();
+      if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status")).toHaveText("Loading chart");
+      await audit(page);
+      await page.screenshot({ path: info.outputPath(`${entry.id}.png`), fullPage: true });
       return;
     }
     if (entry.id === "charts-simplecharts--loading") {
