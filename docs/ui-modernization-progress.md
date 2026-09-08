@@ -247,8 +247,19 @@ Each completed point gets its own verified commit.
   Storybook build, 3 existing unit tests and 2 browser comparison runs covering
   54 remount measurements, six visual scenarios, tooltips, mobile views and axe.
   See [Heatmap evaluation and decision](heatmap-evaluation.md).
-- Next: point 33 — document and preserve custom rendering for highly specific
-  ML widgets where general chart engines do not provide a suitable abstraction.
+- Point 33: documented and closed. Explicit custom-renderer exceptions cover
+  SHAP beeswarm and STAR domain behavior, with conditional heatmap and confusion
+  matrix compatibility holds. Standard SHAP bars, partial-dependence curves and
+  generic chart modes receive no blanket exception. The policy requires shared
+  theme, tooltips, axis utilities, formatters and responsive sizing, and records
+  existing reuse gaps separately from the target contract. Verified: source and
+  local-link review, 5 existing STAR/heatmap tests and a clean documentation diff.
+  See [Custom ML visualization policy](custom-ml-widgets.md). Phase 6 is complete.
 
-Points 33–61 remain pending. CI execution on GitHub will be confirmed after push;
+## Phase 7 — Dashboard layout engine
+
+- Next: point 34 — evaluate React Grid Layout v2 in an isolated 6–10-widget
+  prototype and document compatibility with DashboardWidget positions and sizes.
+
+Points 34–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

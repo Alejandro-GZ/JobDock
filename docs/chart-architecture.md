@@ -64,6 +64,11 @@ overflowing residual subtraction, instead of producing invalid coordinates.
 
 ## Extending the architecture
 
+For current custom-renderer exceptions, use the [custom ML visualization policy](custom-ml-widgets.md)
+from point 33. It lists SHAP/STAR domain exceptions, matrix compatibility holds,
+required shared infrastructure and the existing reuse gaps. A custom rendering
+exception does not exempt ordinary axes, tooltips or sizing from reuse.
+
 For another family, add its point/model types and a pure adapter, then pass the
 result to an engine-specific renderer through ChartState. Keep fetching, source
 selection and persisted options in the widget. Recharts/shadcn (point 24) and
