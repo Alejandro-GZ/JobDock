@@ -81,6 +81,7 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await expect(virtualArea.getByRole("cell", {name:"Result 400",exact:true})).toBeVisible();
   await page.getByRole("tab", {name:"Charts",exact:true}).click();
   await expect(page.getByRole("region", {name:"Feature importance values"})).toBeVisible();
+  await expect(page.getByRole("img", {name:"Feature importance bars"}).locator("svg")).toBeVisible();
   await expect(page.getByRole("img", {name:"Prediction versus actual scatter with 400 points"})).toBeVisible();
   await page.getByRole("tab", {name:"Curves",exact:true}).click();
   for (const name of ["ROC curve", "Precision–Recall curve", "Calibration curve"]) await expect(page.getByRole("img", {name,exact:true}).locator("svg")).toBeVisible();

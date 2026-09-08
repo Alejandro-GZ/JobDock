@@ -206,8 +206,15 @@ Each completed point gets its own verified commit.
   28 light/dark browser checks with axe, 6 lazy-route checks and all three curves
   in the network-isolated offline report. See [Evaluation curves](evaluation-curves.md)
   for behavior and the first production ECharts bundle cost.
-- Next: point 28 — migrate FeatureImportanceWidget to horizontal bars with
-  sorting, long/responsive labels, top-N, signed values and tooltips.
+- Point 28: implemented. FeatureImportanceWidget renders horizontal ECharts
+  bars, preserving server sorting, signed values, top-N, pagination, method,
+  model metadata and async states. Responsive labels, full escaped tooltips,
+  readable scrolling and a screen-reader data list replace manual bar geometry.
+  Verified: production/report and Storybook builds, TypeScript checks, 11 unit
+  checks, 22 light/dark browser cases with axe, 6 lazy-route checks and the new
+  bars in the network-isolated offline report. See [Feature importance migration](feature-importance-migration.md).
+- Next: point 29 — migrate DistributionWidget, choosing chart types that preserve
+  its ML semantics and move axes, resize, tooltips and legends to a chart engine.
 
-Points 28–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 29–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

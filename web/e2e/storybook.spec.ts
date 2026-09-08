@@ -489,6 +489,28 @@ test("Job actions menu is accessible when open", async ({ page }, info) => {
   await expect(trigger).toBeFocused();
 });
 
+test("Importance bars show signed tooltips, full labels and resize with scroll", async ({ page }, info) => {
+  await open(page, "widgets-featureimportancewidget--magnitude-with-long-labels", info.project.name);
+  const chart = page.getByRole("img", { name: "Feature importance bars" });
+  await expect(chart.locator("svg")).toBeVisible();
+  await chart.locator('svg path[fill]:not([fill="none"])').first().hover({ force: true });
+  const tooltip = chart.locator(".importance-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("feature_1_with_a_very_long_descriptive_name_for_readability");
+  await expect(tooltip).toContainText("-1");
+  await expect(tooltip).toContainText("Permutation");
+  await page.screenshot({ path: info.outputPath("importance-tooltip.png"), fullPage: true });
+  await page.getByLabel("Feature count").selectOption("50");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await chart.locator("svg").boundingBox())!.width).toBeLessThan(390);
+  const area = page.getByRole("region", { name: "Feature importance values" });
+  await area.focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => area.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await audit(page);
+  await page.screenshot({ path: info.outputPath("importance-mobile.png"), fullPage: true });
+});
+
 test("Chart adapters preserve importance controls and regression resize", async ({ page }, info) => {
   const queries: URLSearchParams[] = [];
   page.on("request", request => { const url = new URL(request.url()); if (url.pathname.endsWith("/tables")) queries.push(url.searchParams); });
