@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { init, type ECharts, type EChartsOption } from "echarts";
 import { useMotionPreference } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { readJobDockEChartsTheme } from "@/lib/charts/echarts-theme";
 
 export type EChartProps = {
   option: EChartsOption;
@@ -29,22 +30,42 @@ export function withReducedMotion(option: EChartsOption, reduced: boolean): ECha
 export function EChart({ option, label, theme, renderer = "svg", loading = false, className, style }: EChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<ECharts | null>(null);
+  const loadingTheme = useRef<Record<string, string>>({});
   const reduced = useMotionPreference();
   const latest = useRef({ option, loading, reduced });
 
   useEffect(() => {
     latest.current = { option, loading, reduced };
-    if (instance.current) apply(instance.current, latest.current);
+    if (instance.current) apply(instance.current, latest.current, loadingTheme.current);
   }, [option, loading, reduced]);
 
   useEffect(() => {
     const element = host.current!;
     let disposed = false;
+    let resolved = theme == null ? readJobDockEChartsTheme(element) : undefined;
+    loadingTheme.current = resolved?.loading ?? {};
+    const updateTheme = () => {
+      if (disposed || theme != null) return;
+      const next = readJobDockEChartsTheme(element);
+      if (JSON.stringify(next) === JSON.stringify(resolved)) return;
+      resolved = next;
+      loadingTheme.current = next.loading;
+      if (instance.current) {
+        instance.current.setTheme(next.theme, { silent: true });
+        if (latest.current.loading) showLoading(instance.current, latest.current.reduced, next.loading);
+      }
+    };
+    const themeObserver = new MutationObserver(updateTheme);
+    if (theme == null) {
+      for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+        themeObserver.observe(ancestor, { attributes: true, attributeFilter: ["class", "style"] });
+      }
+    }
     const resize = () => {
       if (disposed || element.clientWidth <= 0 || element.clientHeight <= 0) return;
       if (!instance.current) {
-        instance.current = init(element, theme, { renderer });
-        apply(instance.current, latest.current);
+        instance.current = init(element, theme ?? resolved?.theme, { renderer });
+        apply(instance.current, latest.current, loadingTheme.current);
       } else {
         instance.current.resize({ animation: { duration: 0 } });
       }
@@ -54,6 +75,7 @@ export function EChart({ option, label, theme, renderer = "svg", loading = false
     resize();
     return () => {
       disposed = true;
+      themeObserver.disconnect();
       observer.disconnect();
       instance.current?.dispose();
       instance.current = null;
@@ -66,8 +88,12 @@ export function EChart({ option, label, theme, renderer = "svg", loading = false
   </div>;
 }
 
-function apply(chart: ECharts, { option, loading, reduced }: { option: EChartsOption; loading: boolean; reduced: boolean }) {
+function showLoading(chart: ECharts, reduced: boolean, colors: Record<string, string>) {
+  chart.showLoading("default", { text: "Loading chart", showSpinner: !reduced, ...colors });
+}
+
+function apply(chart: ECharts, { option, loading, reduced }: { option: EChartsOption; loading: boolean; reduced: boolean }, colors: Record<string, string>) {
   chart.setOption(withReducedMotion(option, reduced), { notMerge: true });
-  if (loading) chart.showLoading("default", { text: "Loading chart", showSpinner: !reduced });
+  if (loading) showLoading(chart, reduced, colors);
   else chart.hideLoading();
 }

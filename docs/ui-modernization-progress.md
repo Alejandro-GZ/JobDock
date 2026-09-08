@@ -189,8 +189,15 @@ Each completed point gets its own verified commit.
   TypeScript checks, 4 lifecycle unit tests and 14 light/dark browser cases with
   axe, mobile resize and hidden panel/option/theme/loading/remount interactions.
   See [ECharts engine boundary](echarts.md).
-- Next: point 26 — create the JobDock ECharts theme by mapping design-system
-  variables to chart backgrounds, text, axes, grids, tooltips and palettes.
+- Point 26: implemented. Central JobDock ECharts theme maps CSS variables to
+  backgrounds, typography, axes, grids, tooltips, legends, palettes, emphasis
+  and split lines. Scoped colors resolve to sRGB for SVG/canvas; root/ancestor
+  theme changes update the existing engine via setTheme. Loading colors follow
+  the theme and system mode now responds to OS color-scheme changes. Verified:
+  production/report and Storybook builds, TypeScript checks, 5 unit tests and
+  18 light/dark browser cases with axe, canvas pixels, SVG palettes, tooltips,
+  CSS overrides and preserved instance identities. See [JobDock ECharts theme](echarts.md#jobdock-theme-point-26).
+- Next: point 27 — migrate EvaluationCurveWidget to ECharts.
 
-Points 26–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 27–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

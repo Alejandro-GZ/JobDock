@@ -36,6 +36,45 @@ async function open(page: Page, id: string, theme: string) {
   if (!id.endsWith("--loading")) await expect(page.locator("[data-story-surface] .animate-pulse")).toHaveCount(0);
 }
 
+test("EChart JobDock theme follows app, system and CSS overrides without replacing instances", async ({ page }, info) => {
+  await open(page, "charts-echart--job-dock-theme", info.project.name);
+  const svg = page.getByRole("img", { name: "Themed SVG" });
+  const canvas = page.getByRole("img", { name: "Themed canvas" });
+  await expect(svg.locator("svg")).toBeVisible();
+  const svgId = await svg.getAttribute("_echarts_instance_");
+  const canvasId = await canvas.getAttribute("_echarts_instance_");
+  const fills = () => svg.locator("svg path").evaluateAll(paths => paths.map(path => path.getAttribute("fill")));
+  const pixel = () => canvas.locator("canvas").first().evaluate((element: HTMLCanvasElement) => [...element.getContext("2d")!.getImageData(0, 0, 1, 1).data]);
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await expect.poll(pixel).toEqual([255, 255, 255, 255]);
+  const lightFills = await fills();
+  const hover = async () => { const box = (await svg.boundingBox())!; await page.mouse.move(box.x + box.width / 2, box.y + 140); };
+  await hover();
+  const tooltip = svg.locator(".echart-theme-tooltip");
+  await expect(tooltip).toBeVisible();
+  const lightTooltip = await tooltip.evaluate(el => getComputedStyle(el).backgroundColor);
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect.poll(pixel).not.toEqual([255, 255, 255, 255]);
+  await expect.poll(fills).not.toEqual(lightFills);
+  await hover();
+  await expect(tooltip).toBeVisible();
+  await expect.poll(() => tooltip.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(lightTooltip);
+  await expect(svg).toHaveAttribute("_echarts_instance_", svgId!);
+  await expect(canvas).toHaveAttribute("_echarts_instance_", canvasId!);
+  await page.getByRole("button", { name: "System", exact: true }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await expect.poll(fills).toEqual(lightFills);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect.poll(fills).not.toEqual(lightFills);
+  await page.locator("html").evaluate(el => (el as HTMLElement).style.setProperty("--chart-1", "#8a2be2"));
+  await expect.poll(fills).toContain("rgb(138,43,226)");
+  await expect(svg).toHaveAttribute("_echarts_instance_", svgId!);
+  await audit(page);
+  await page.screenshot({ path: info.outputPath("jobdock-echarts-theme.png"), fullPage: true });
+});
+
 test("EChart lifecycle initializes hidden panels, updates, resizes and remounts", async ({ page }, info) => {
   await open(page, "charts-echart--lifecycle", info.project.name);
   const chart = page.getByRole("img", { name: "Lifecycle preview" });
@@ -183,7 +222,7 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
       return;
     }
     if (entry.id.startsWith("charts-echart--")) {
-      if (!entry.id.endsWith("--lifecycle")) await expect(surface.getByRole("img").locator("svg, canvas").first()).toBeVisible();
+      if (!entry.id.endsWith("--lifecycle")) await expect(surface.getByRole("img").first().locator("svg, canvas").first()).toBeVisible();
       if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status")).toHaveText("Loading chart");
       await audit(page);
       await page.screenshot({ path: info.outputPath(`${entry.id}.png`), fullPage: true });

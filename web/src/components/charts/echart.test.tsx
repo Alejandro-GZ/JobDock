@@ -4,17 +4,18 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EChart } from "./echart";
 
-const engine = vi.hoisted(() => ({ instances: [] as Array<{ setOption: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; showLoading: ReturnType<typeof vi.fn>; hideLoading: ReturnType<typeof vi.fn> }>, reduced: false }));
+const engine = vi.hoisted(() => ({ instances: [] as Array<{ setTheme: ReturnType<typeof vi.fn>; setOption: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; showLoading: ReturnType<typeof vi.fn>; hideLoading: ReturnType<typeof vi.fn> }>, reduced: false, color: "white" }));
+vi.mock("@/lib/charts/echarts-theme", () => ({ readJobDockEChartsTheme: () => ({ theme: { backgroundColor: engine.color }, loading: {} }) }));
 vi.mock("@/lib/motion", () => ({ useMotionPreference: () => engine.reduced }));
 vi.mock("echarts", () => ({ init: vi.fn(() => {
-  const chart = { setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), showLoading: vi.fn(), hideLoading: vi.fn() };
+  const chart = { setTheme: vi.fn(), setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), showLoading: vi.fn(), hideLoading: vi.fn() };
   engine.instances.push(chart);
   return chart;
 }) }));
 let width = 600;
 let observers: Array<{ notify: () => void; disconnect: ReturnType<typeof vi.fn> }>;
 beforeEach(() => {
-  engine.instances.length = 0; engine.reduced = false; width = 600; observers = [];
+  engine.instances.length = 0; engine.reduced = false; engine.color = "white"; width = 600; observers = [];
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
   vi.stubGlobal("ResizeObserver", class {
@@ -24,6 +25,20 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const option = { series: [{ type: "bar" as const, data: [1, 2] }] };
+
+it("updates inherited themes in place and disconnects theme observation on unmount", async () => {
+  const view = render(<EChart option={option} label="Samples"/>);
+  const chart = engine.instances[0];
+  engine.color = "black";
+  await act(async () => { document.documentElement.classList.add("dark"); });
+  expect(chart.setTheme).toHaveBeenLastCalledWith({ backgroundColor: "black" }, { silent: true });
+  expect(engine.instances).toHaveLength(1);
+  expect(chart.setOption).toHaveBeenCalledTimes(1);
+  view.unmount();
+  engine.color = "white";
+  await act(async () => { document.documentElement.classList.remove("dark"); });
+  expect(chart.setTheme).toHaveBeenCalledTimes(1);
+});
 
 it("updates complete options and loading without recreating the engine", () => {
   const view = render(<EChart option={option} label="Samples"/>);
