@@ -237,8 +237,18 @@ Each completed point gets its own verified commit.
   Verified: production/report and Storybook builds, TypeScript checks, 15 unit
   checks, 24 light/dark browser cases with axe, 6 lazy-route checks and both views
   in the network-isolated report. See [Regression diagnostics migration](regression-diagnostics-migration.md).
-- Next: point 32 — evaluate HeatmapWidget against ECharts heatmap, documenting
-  visual/functional benchmarks and migrating only if it matches or improves it.
+- Point 32: evaluated and closed; production HeatmapWidget retained. An isolated
+  Storybook comparison measures current SVG, ECharts SVG and canvas at 8/32/128
+  rows and columns in both themes. Canvas is about 3.9–4.0 times faster at 128×128
+  with 10 DOM nodes versus 49,193, but the native candidate loses null hatching
+  and nonuniform gradient offsets. Migration therefore fails the compatibility
+  gate. Raw timings, paired screenshots, current limitations and future parity
+  requirements are committed. Verified: application/Storybook TypeScript,
+  Storybook build, 3 existing unit tests and 2 browser comparison runs covering
+  54 remount measurements, six visual scenarios, tooltips, mobile views and axe.
+  See [Heatmap evaluation and decision](heatmap-evaluation.md).
+- Next: point 33 — document and preserve custom rendering for highly specific
+  ML widgets where general chart engines do not provide a suitable abstraction.
 
-Points 32–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 33–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

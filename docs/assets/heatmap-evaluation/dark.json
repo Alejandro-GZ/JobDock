@@ -1,0 +1,151 @@
+{
+  "theme": "dark",
+  "viewport": "1280x720",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+  "measurements": [
+    {
+      "renderer": "current",
+      "size": 8,
+      "cells": 64,
+      "runsMs": [
+        25.5,
+        23,
+        19.1
+      ],
+      "medianMs": 23,
+      "nodes": 289,
+      "scroll": {
+        "width": 404,
+        "height": 392
+      }
+    },
+    {
+      "renderer": "current",
+      "size": 32,
+      "cells": 1024,
+      "runsMs": [
+        59.7,
+        77,
+        68.5
+      ],
+      "medianMs": 68.5,
+      "nodes": 3111,
+      "scroll": {
+        "width": 630,
+        "height": 620
+      }
+    },
+    {
+      "renderer": "current",
+      "size": 128,
+      "cells": 16384,
+      "runsMs": [
+        735.8,
+        764.3,
+        706.5
+      ],
+      "medianMs": 735.8,
+      "nodes": 49193,
+      "scroll": {
+        "width": 2358,
+        "height": 2352
+      }
+    },
+    {
+      "renderer": "svg",
+      "size": 8,
+      "cells": 64,
+      "runsMs": [
+        35.6,
+        33.4,
+        32.7
+      ],
+      "medianMs": 33.4,
+      "nodes": 367,
+      "scroll": {
+        "width": 1098,
+        "height": 376
+      }
+    },
+    {
+      "renderer": "svg",
+      "size": 32,
+      "cells": 1024,
+      "runsMs": [
+        40.9,
+        44.4,
+        38.8
+      ],
+      "medianMs": 40.9,
+      "nodes": 1269,
+      "scroll": {
+        "width": 1098,
+        "height": 706
+      }
+    },
+    {
+      "renderer": "svg",
+      "size": 128,
+      "cells": 16384,
+      "runsMs": [
+        427.3,
+        412.5,
+        433.3
+      ],
+      "medianMs": 427.3,
+      "nodes": 16631,
+      "scroll": {
+        "width": 2416,
+        "height": 2434
+      }
+    },
+    {
+      "renderer": "canvas",
+      "size": 8,
+      "cells": 64,
+      "runsMs": [
+        28.8,
+        31.5,
+        29.9
+      ],
+      "medianMs": 29.9,
+      "nodes": 10,
+      "scroll": {
+        "width": 1098,
+        "height": 376
+      }
+    },
+    {
+      "renderer": "canvas",
+      "size": 32,
+      "cells": 1024,
+      "runsMs": [
+        35.9,
+        33.4,
+        37.5
+      ],
+      "medianMs": 35.9,
+      "nodes": 10,
+      "scroll": {
+        "width": 1098,
+        "height": 706
+      }
+    },
+    {
+      "renderer": "canvas",
+      "size": 128,
+      "cells": 16384,
+      "runsMs": [
+        181.6,
+        208.6,
+        190.2
+      ],
+      "medianMs": 190.2,
+      "nodes": 10,
+      "scroll": {
+        "width": 2416,
+        "height": 2434
+      }
+    }
+  ]
+}
