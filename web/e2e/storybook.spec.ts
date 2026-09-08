@@ -716,3 +716,71 @@ for (const variant of ["default", "reverse-with-units"] as const) {
     await audit(page); await page.screenshot({ path: info.outputPath("regression-mobile.png"), fullPage: true });
   });
 }
+
+ test("RGL prototype supports editing, constraints, collision modes and restore", async ({ page }, info) => {
+  await open(page, "evaluation-gridlayoutprototype--eight-widgets", info.project.name);
+  const tile = page.locator('[data-prototype-widget="widget-1"]');
+  await expect(page.locator("[data-prototype-widget]")).toHaveCount(8);
+  const state = async () => JSON.parse(await page.locator("[data-layout-state]").textContent() ?? "{}");
+  const drag = async (dx: number, dy: number, resize = false) => {
+    await tile.evaluate(async el => { await Promise.all(el.getAnimations().map(animation => animation.finished)); });
+    const target = resize ? tile.locator(".react-resizable-handle") : tile.locator(".prototype-handle");
+    await target.scrollIntoViewIfNeeded();
+    const box = (await target.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, {steps:12}); await page.mouse.up();
+    await tile.evaluate(async el => { await Promise.all(el.getAnimations().map(animation => animation.finished)); });
+  };
+  const initial = await state();
+  await drag(0,80); expect(await state()).toEqual(initial);
+  await expect(tile.locator(".react-resizable-handle")).not.toBeVisible();
+  await page.getByLabel("Edit mode", {exact:true}).check();
+  const column = ((await page.locator("[data-grid-prototype]").boundingBox())!.width + 8) / 12;
+  await drag(column*3,0); expect((await state()).desktop).toEqual(initial.desktop);
+  await drag(0,80);
+  await expect.poll(async () => (await state()).desktop.find((v: {i:string})=>v.i==="widget-1").y).toBe(2);
+  await page.getByRole("button",{name:"Serialize",exact:true}).click();
+  const saved = JSON.parse(await page.getByLabel("Layout snapshot").inputValue());
+  await page.getByRole("button",{name:"Reset",exact:true}).click();
+  await page.getByRole("button",{name:"Restore",exact:true}).click();
+  await expect(page.getByRole("status")).toHaveText("Restored");
+  expect((await state()).desktop.map(({i,x,y,w,h}: {i:string;x:number;y:number;w:number;h:number})=>({i,x,y,w,h}))).toEqual(saved.layouts.desktop.map(({i,x,y,w,h}: {i:string;x:number;y:number;w:number;h:number})=>({i,x,y,w,h})));
+  await page.getByRole("button",{name:"Reset",exact:true}).click();
+  await page.getByLabel("Vertical compaction").check();
+  await expect.poll(async () => (await state()).desktop.find((v:{i:string})=>v.i==="widget-5").y).toBe(3);
+  await page.getByRole("button",{name:"Reset",exact:true}).click();
+  await page.getByLabel("Block collisions").uncheck();
+  await drag(column*3,0);
+  await expect.poll(async () => (await state()).desktop.find((v:{i:string})=>v.i==="widget-2").y).toBeGreaterThan(0);
+  await page.getByRole("button",{name:"Reset",exact:true}).click();
+  await page.getByLabel("Block collisions").uncheck();
+  await drag(column*8,320,true);
+  const enlarged=(await state()).desktop.find((v:{i:string})=>v.i==="widget-1"); expect(enlarged.w).toBe(6); expect(enlarged.h).toBe(6);
+  await drag(-column*4.5,-180,true);
+  const shrunk=(await state()).desktop.find((v:{i:string})=>v.i==="widget-1"); expect(shrunk.w).toBe(2); expect(shrunk.h).toBe(2);
+  await page.getByLabel("Edit mode",{exact:true}).uncheck();
+  const items=(await state()).desktop;
+  for (const a of items) for (const b of items) if(a.i!==b.i) expect(a.x+a.w<=b.x || b.x+b.w<=a.x || a.y+a.h<=b.y || b.y+b.h<=a.y).toBe(true);
+  const locked=await state(); await drag(80,80); expect(await state()).toEqual(locked);
+  await audit(page); await page.screenshot({path:info.outputPath("rgl-edited.png"),fullPage:true});
+});
+
+test("RGL prototype preserves desktop on resize and rejects invalid snapshots", async ({ page }, info) => {
+  await open(page, "evaluation-gridlayoutprototype--eight-widgets", info.project.name);
+  await page.getByRole("button",{name:"Serialize",exact:true}).click();
+  const snapshot=JSON.parse(await page.getByLabel("Layout snapshot").inputValue());
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.getByText("mobile · 6 columns",{exact:true})).toBeVisible();
+  const grid=(await page.locator("[data-grid-prototype]").boundingBox())!;
+  for(const tile of await page.locator("[data-prototype-widget]").all()) { await expect.poll(async()=>{const box=(await tile.boundingBox())!; return box.x >= grid.x-1 && box.x+box.width <= grid.x+grid.width+1;}).toBe(true); }
+  await audit(page); await page.screenshot({path:info.outputPath("rgl-mobile.png"),fullPage:true});
+  await page.setViewportSize({width:1280,height:720});
+  await expect(page.getByText("desktop · 12 columns",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Serialize",exact:true}).click();
+  expect(JSON.parse(await page.getByLabel("Layout snapshot").inputValue()).layouts.desktop).toEqual(snapshot.layouts.desktop);
+  snapshot.layouts.desktop[0].w=99;
+  await page.getByLabel("Layout snapshot").fill(JSON.stringify(snapshot));
+  await page.getByRole("button",{name:"Restore",exact:true}).click();
+  await expect(page.getByRole("status")).toContainText("Invalid snapshot");
+  const current=JSON.parse(await page.locator("[data-layout-state]").textContent()??"{}"); expect(current.desktop[0].w).toBe(3);
+});

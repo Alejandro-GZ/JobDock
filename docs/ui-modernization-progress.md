@@ -258,8 +258,18 @@ Each completed point gets its own verified commit.
 
 ## Phase 7 — Dashboard layout engine
 
-- Next: point 34 — evaluate React Grid Layout v2 in an isolated 6–10-widget
-  prototype and document compatibility with DashboardWidget positions and sizes.
+- Point 34: implemented and evaluated. Isolated eight-widget Storybook prototype
+  uses React Grid Layout 2.2.4 with 12/6-column layouts, edit gating, header drag,
+  min/max resize, collision modes, vertical compaction and validated JSON restore.
+  Displacement requires compaction: the tested noCompactor/unblocked-resize
+  combination can overlap, so the prototype couples those controls safely.
+  Compatibility notes distinguish direct geometry mapping from legacy grids,
+  packing, pixel sizing, constraints and breakpoint persistence. Verified:
+  Storybook TypeScript/build, production/report builds and 6 light/dark browser
+  checks with axe, mobile bounds, restoration and no-overlap assertions.
+  See [React Grid Layout prototype](react-grid-layout-prototype.md).
+- Next: point 35 — create the pure DashboardWidget ↔ RGL adapter with validation
+  and tests for roundtrips, missing widgets, geometry, constraints and collisions.
 
-Points 34–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 35–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
