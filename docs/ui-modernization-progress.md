@@ -213,8 +213,17 @@ Each completed point gets its own verified commit.
   Verified: production/report and Storybook builds, TypeScript checks, 11 unit
   checks, 22 light/dark browser cases with axe, 6 lazy-route checks and the new
   bars in the network-isolated offline report. See [Feature importance migration](feature-importance-migration.md).
-- Next: point 29 — migrate DistributionWidget, choosing chart types that preserve
-  its ML semantics and move axes, resize, tooltips and legends to a chart engine.
+- Point 29: implemented. DistributionWidget delegates histograms, native boxplots
+  with scatter outliers and approximate violins to ECharts. Pure adapters preserve
+  reported bins, quartiles, whiskers, density, groups, colors, units and scores.
+  Engine axes, resize, escaped tooltips and scrolling legends replace manual SVG
+  infrastructure; accessible summaries and empty states remain explicit. Verified:
+  production/report and Storybook builds, TypeScript checks, 14 unit checks,
+  26 light/dark browser cases with axe and grouped box/outlier alignment, 6 lazy-route
+  checks and all three modes in the network-isolated offline report. See
+  [Distribution migration](distribution-migration.md).
+- Next: point 30 — migrate ProjectionScatterWidget to ECharts scatter with canvas,
+  progressive rendering, category colors, tooltips, zoom and pan.
 
-Points 29–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 30–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

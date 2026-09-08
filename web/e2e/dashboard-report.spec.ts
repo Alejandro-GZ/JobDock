@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-import { curveFixture } from "../src/test/fixtures/ml";
+import { curveFixture, distributionFixture } from "../src/test/fixtures/ml";
 
 test("renders a multi-dashboard report without network access", async ({ page }, testInfo) => {
   const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
@@ -29,6 +29,12 @@ test("renders a multi-dashboard report without network access", async ({ page },
     {...tableDashboard.config.widgets[0],id:"roc",type:"roc_curve",sources:[{kind:"table",name:"roc"}],size:{columns:6,rows:6}},
     {...tableDashboard.config.widgets[0],id:"pr",type:"precision_recall_curve",sources:[{kind:"table",name:"pr"}],size:{columns:6,rows:6},position:{x:6,y:0}},
     {...tableDashboard.config.widgets[0],id:"calibration",type:"calibration_curve",sources:[{kind:"table",name:"calibration"}],size:{columns:6,rows:6},position:{x:0,y:6}},
+  ]}});
+  Object.assign(manifest.sources.distributions, { latency: [{ ...distributionFixture(), name: "latency" }] });
+  manifest.dashboards.push({...tableDashboard,id:"distributions",name:"Distributions",config:{widgets:[
+    {...tableDashboard.config.widgets[0],id:"histogram",type:"histogram",sources:[{kind:"distribution",name:"latency"}],size:{columns:6,rows:6}},
+    {...tableDashboard.config.widgets[0],id:"boxplot",type:"boxplot",sources:[{kind:"distribution",name:"latency"}],size:{columns:6,rows:6},position:{x:6,y:0}},
+    {...tableDashboard.config.widgets[0],id:"violin",type:"violin",sources:[{kind:"distribution",name:"latency"}],size:{columns:6,rows:6},position:{x:0,y:6}},
   ]}});
   const encoded=Buffer.from(JSON.stringify(manifest)).toString("base64");
   const safeRuntime=runtime.replaceAll("</script","<\\/script");
@@ -91,6 +97,9 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await expect(curveLegend.getByRole("button")).toHaveAttribute("aria-pressed","false");
   await curveLegend.getByRole("button").click();
   await page.screenshot({path:testInfo.outputPath("offline-evaluation-curves.png"),fullPage:true});
+  await page.getByRole("tab", {name:"Distributions",exact:true}).click();
+  for (const type of ["histogram", "boxplot", "violin"]) await expect(page.getByRole("img", {name:`${type} distribution with 1 series`}).locator("svg")).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("offline-distributions.png"),fullPage:true});
   expect(runtimeErrors).toEqual([]);
   expect(externalRequests).toEqual([]);
 });

@@ -247,6 +247,11 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
   test(entry.id, async ({ page }, info) => {
     await open(page, entry.id, info.project.name);
     const surface = page.locator("[data-story-surface]");
+    if (entry.id === "widgets-distributionwidget--empty") {
+      await expect(surface.getByRole("status")).toHaveText("No compatible distribution data.");
+      await audit(page);
+      return;
+    }
     if (/^widgets-evaluationcurvewidget--(loading|empty|error)$/.test(entry.id)) {
       if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status", { name: "Loading chart" })).toBeVisible();
       else if (entry.id.endsWith("--error")) { await expect(surface.getByRole("alert")).toHaveText("Chart data could not be loaded."); expect(expectedFailures.get(page)).toBe(1); }
@@ -488,6 +493,41 @@ test("Job actions menu is accessible when open", async ({ page }, info) => {
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
 });
+
+for (const type of ["histogram", "boxplot", "violin"] as const) {
+  test(`Distribution ${type} uses engine tooltips, legends and responsive axes`, async ({ page }, info) => {
+    await open(page, `widgets-distributionwidget--grouped-${type}`, info.project.name);
+    const chart = page.getByRole("img", { name: `${type} distribution with 2 series` });
+    await expect(chart.locator("svg")).toBeVisible();
+    if (type === "boxplot") {
+      const bounds = await chart.locator("svg path").evaluateAll(elements => elements.map(el => { const box = el.getBoundingClientRect(); return { width: box.width, height: box.height, center: box.y + box.height / 2 }; }));
+      // The configured box width is 28px; exclude the legend's 26px background.
+      const boxes = bounds.filter(box => box.width > 40 && Math.abs(box.height - 28) < 1);
+      const outliers = bounds.filter(box => box.width >= 4 && box.width <= 8 && box.height >= 4 && box.height <= 8);
+      expect(boxes).toHaveLength(2);
+      for (const box of boxes) expect(outliers.some(point => Math.abs(point.center - box.center) < 2)).toBe(true);
+    }
+    const shapes = chart.locator('svg path[fill]:not([fill="none"])');
+    const index = await shapes.evaluateAll(elements => elements.map((el, index) => { const box = el.getBoundingClientRect(); return { index, area: box.width * box.height }; }).sort((a, b) => b.area - a.area)[0].index);
+    await shapes.nth(index).hover({ force: true });
+    const tooltip = chart.locator(".distribution-tooltip");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText("Latency with outlier");
+    await expect(tooltip).toContainText("ms");
+    await expect(tooltip).toContainText(type === "histogram" ? "Count:" : "Median:");
+    await expect(page.getByText(/psi/)).toBeVisible();
+    await page.screenshot({ path: info.outputPath("distribution-tooltip.png"), fullPage: true });
+    const visibleShapes = await shapes.count();
+    await chart.locator("svg text").filter({ hasText: "Latency with outlier · Training" }).click();
+    await expect.poll(() => shapes.count()).toBeLessThan(visibleShapes);
+    await chart.locator("svg text").filter({ hasText: "Latency with outlier · Training" }).click();
+    await expect(shapes).toHaveCount(visibleShapes);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await chart.locator("svg").boundingBox())!.width).toBeLessThan(390);
+    await audit(page);
+    await page.screenshot({ path: info.outputPath("distribution-mobile.png"), fullPage: true });
+  });
+}
 
 test("Importance bars show signed tooltips, full labels and resize with scroll", async ({ page }, info) => {
   await open(page, "widgets-featureimportancewidget--magnitude-with-long-labels", info.project.name);

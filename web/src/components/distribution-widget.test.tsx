@@ -1,7 +1,24 @@
 // @vitest-environment jsdom
-import {render,screen} from "@testing-library/react";
-import {beforeEach,describe,expect,it,vi} from "vitest";
-import {DistributionWidget} from "@/components/distribution-widget";
-const summary={count:5,min:1,q1:2,median:3,q3:4,max:10,mean:4,whisker_low:1,whisker_high:4,outliers:[10]};
-const items=[{id:1,name:"residual",group:"baseline",samples:[1,2,3,4,10],bins:[{lower:1,upper:5,count:4},{lower:5,upper:10,count:1}],density:[{x:3,density:1},{x:7.5,density:.25}],summary,scores:{psi:.12}}];
-describe("DistributionWidget",()=>{beforeEach(()=>{vi.stubGlobal("ResizeObserver",class{constructor(private callback:ResizeObserverCallback){}observe(){this.callback([] as unknown as ResizeObserverEntry[],this as unknown as ResizeObserver)}disconnect(){}})});for(const type of ["histogram","boxplot","violin"] as const)it(`renders ${type} from the reusable summary`,()=>{const view=render(<DistributionWidget type={type} items={items}/>),host=screen.getByLabelText(`${type} distribution`);expect(screen.getByText(/residual/)).toBeTruthy();expect(host.querySelector("svg")?.hasAttribute("preserveAspectRatio")).toBe(false);expect(host.querySelector("svg")?.getAttribute("width")).toBe("620");view.unmount()});it("honors source colors before the resolved widget palette",()=>{const {container}=render(<DistributionWidget type="histogram" items={items} colors={["#abcdef"]} appearance={{schema_version:1,series:{"distribution:residual":{color:"#123456"}}}}/>);expect(container.querySelector("rect")?.getAttribute("fill")).toBe("#123456");expect(screen.getByText(/residual/).querySelector("i")?.style.background).toBe("rgb(18, 52, 86)")})});
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { DistributionWidget } from "./distribution-widget";
+import { EChart } from "./charts/echart";
+import { distributionFixture } from "@/test/fixtures/ml";
+vi.mock("./charts/echart", () => ({ EChart: vi.fn(({ label }: { label: string }) => <div role="img" aria-label={label}/>) }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+for (const type of ["histogram", "boxplot", "violin"] as const) it(`renders ${type} through the shared engine and preserves scores`, () => {
+  render(<DistributionWidget type={type} title="Latency" items={[{ ...distributionFixture(), scores: { psi: 0.12 } }]}/>);
+  expect(screen.getByRole("img", { name: `${type} distribution with 1 series` })).toBeTruthy();
+  expect(screen.getByText(/psi 0[.,]12/)).toBeTruthy();
+  expect(screen.getByRole("list", { name: "Distribution summaries" }).textContent).toContain("outliers 15");
+});
+it("passes source colors to the engine before the dashboard palette", () => {
+  const item = distributionFixture();
+  render(<DistributionWidget type="histogram" items={[item]} colors={["#abcdef"]} appearance={{ schema_version: 1, series: { [`distribution:${item.name}`]: { color: "#123456" } } }}/>);
+  expect(vi.mocked(EChart).mock.lastCall?.[0].option).toMatchObject({ series: [{ itemStyle: { color: "#123456" } }] });
+});
+it("shows an explicit empty state without initializing a chart", () => {
+  render(<DistributionWidget type="histogram" items={[]}/>);
+  expect(screen.getByRole("status").textContent).toBe("No compatible distribution data.");
+  expect(EChart).not.toHaveBeenCalled();
+});
