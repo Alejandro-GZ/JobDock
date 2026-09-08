@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import { curveFixture } from "../src/test/fixtures/ml";
 
 test("renders a multi-dashboard report without network access", async ({ page }, testInfo) => {
   const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
@@ -22,6 +23,12 @@ test("renders a multi-dashboard report without network access", async ({ page },
   manifest.dashboards.push({...tableDashboard,id:"charts",name:"Charts",config:{widgets:[
     {...tableDashboard.config.widgets[0],id:"importance",type:"feature_importance",size:{columns:6,rows:6}},
     {...tableDashboard.config.widgets[0],id:"regression",type:"prediction_vs_actual",size:{columns:6,rows:6},position:{x:6,y:0}},
+  ]}});
+  Object.assign(manifest.sources.tables, { roc: curveFixture("roc_curve"), pr: curveFixture("precision_recall_curve"), calibration: curveFixture("calibration_curve") });
+  manifest.dashboards.push({...tableDashboard,id:"curves",name:"Curves",config:{widgets:[
+    {...tableDashboard.config.widgets[0],id:"roc",type:"roc_curve",sources:[{kind:"table",name:"roc"}],size:{columns:6,rows:6}},
+    {...tableDashboard.config.widgets[0],id:"pr",type:"precision_recall_curve",sources:[{kind:"table",name:"pr"}],size:{columns:6,rows:6},position:{x:6,y:0}},
+    {...tableDashboard.config.widgets[0],id:"calibration",type:"calibration_curve",sources:[{kind:"table",name:"calibration"}],size:{columns:6,rows:6},position:{x:0,y:6}},
   ]}});
   const encoded=Buffer.from(JSON.stringify(manifest)).toString("base64");
   const safeRuntime=runtime.replaceAll("</script","<\\/script");
@@ -75,6 +82,14 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await page.getByRole("tab", {name:"Charts",exact:true}).click();
   await expect(page.getByRole("region", {name:"Feature importance values"})).toBeVisible();
   await expect(page.getByRole("img", {name:"Prediction versus actual scatter with 400 points"})).toBeVisible();
+  await page.getByRole("tab", {name:"Curves",exact:true}).click();
+  for (const name of ["ROC curve", "Precision–Recall curve", "Calibration curve"]) await expect(page.getByRole("img", {name,exact:true}).locator("svg")).toBeVisible();
+  const curveLegend = page.getByRole("group", {name:"Curve legend and summaries"}).first();
+  await expect(curveLegend).toContainText("auc");
+  await curveLegend.getByRole("button").click();
+  await expect(curveLegend.getByRole("button")).toHaveAttribute("aria-pressed","false");
+  await curveLegend.getByRole("button").click();
+  await page.screenshot({path:testInfo.outputPath("offline-evaluation-curves.png"),fullPage:true});
   expect(runtimeErrors).toEqual([]);
   expect(externalRequests).toEqual([]);
 });

@@ -9,6 +9,7 @@ export const tableFactories: Record<string, () => TablePage> = {
   ...Object.fromEntries(tableScenarios.map(scenario => [`grid-${scenario}`, () => dataGridFixture(scenario)])),
   "roc-model-a": () => curveFixture("roc_curve"),
   "roc-model-b": () => curveFixture("roc_curve", "Classifier B"),
+  "roc-single": () => { const table = curveFixture("roc_curve"); return { ...table, items: table.items.slice(10, 11), total: 1 }; },
   "pr-model-a": () => curveFixture("precision_recall_curve"),
   "calibration-model-a": () => curveFixture("calibration_curve"),
   "importance-signed": importanceFixture,

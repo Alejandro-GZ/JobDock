@@ -20,6 +20,7 @@ export function createJobDockEChartsTheme(colors: Colors, fontFamily: string, da
       textStyle: { color: colors.foreground, fontFamily },
       title: { textStyle: { color: colors.foreground }, subtextStyle: { color: colors["muted-foreground"] } },
       grid: { borderColor: colors.border, backgroundColor: colors.card },
+      markLine: { lineStyle: { color: colors["muted-foreground"] } },
       categoryAxis: axis, valueAxis: axis, timeAxis: axis, logAxis: axis,
       legend: { textStyle: { color: colors.foreground }, inactiveColor: colors["muted-foreground"], pageTextStyle: { color: colors.foreground } },
       tooltip: { backgroundColor: colors.popover, borderColor: colors.border, textStyle: { color: colors["popover-foreground"] } },

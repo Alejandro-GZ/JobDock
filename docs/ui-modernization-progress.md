@@ -197,7 +197,17 @@ Each completed point gets its own verified commit.
   production/report and Storybook builds, TypeScript checks, 5 unit tests and
   18 light/dark browser cases with axe, canvas pixels, SVG palettes, tooltips,
   CSS overrides and preserved instance identities. See [JobDock ECharts theme](echarts.md#jobdock-theme-point-26).
-- Next: point 27 — migrate EvaluationCurveWidget to ECharts.
+- Point 27: implemented. EvaluationCurveWidget delegates ROC, precision–recall
+  and calibration rendering to ECharts, with no manual SVG geometry. Pure
+  adapters preserve source identity, point order, thresholds, colors and summary
+  metadata. Includes tooltips, hover emphasis, keyboard model toggles, reference
+  diagonals, responsive sizing and explicit async states. Verified: production/
+  report and Storybook builds, TypeScript checks, 16 unit/integration checks,
+  28 light/dark browser checks with axe, 6 lazy-route checks and all three curves
+  in the network-isolated offline report. See [Evaluation curves](evaluation-curves.md)
+  for behavior and the first production ECharts bundle cost.
+- Next: point 28 — migrate FeatureImportanceWidget to horizontal bars with
+  sorting, long/responsive labels, top-N, signed values and tooltips.
 
-Points 27–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 28–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }, info) => {
   // Only the explicit error fixture may produce the browser's HTTP 503 diagnostic.
   page.on("console", message => {
     if (message.type() !== "error") return;
-    if (/^widgets-(datagridwidget|featureimportancewidget|regressiondiagnosticswidget)--error$/.test(info.title) && /^Failed to load resource: the server responded with a status of 503/.test(message.text())) return;
+    if (/^widgets-(datagridwidget|featureimportancewidget|regressiondiagnosticswidget|evaluationcurvewidget)--error$/.test(info.title) && /^Failed to load resource: the server responded with a status of 503/.test(message.text())) return;
     errors.push(message.text());
   });
   page.on("response", response => {
@@ -34,6 +34,39 @@ async function open(page: Page, id: string, theme: string) {
   await expect(page.locator("[data-story-surface]")).toBeVisible();
   await expect(page.locator("html")).toHaveClass(new RegExp(theme));
   if (!id.endsWith("--loading")) await expect(page.locator("[data-story-surface] .animate-pulse")).toHaveCount(0);
+}
+
+for (const [story, label, baseline] of [["multiple-models", "ROC curve", true], ["pr-fixture", "Precision–Recall curve", false], ["calibration-fixture", "Calibration curve", true]] as const) {
+  test(`Evaluation curve ${story} tooltip, legend and mobile resize`, async ({ page }, info) => {
+    await open(page, `widgets-evaluationcurvewidget--${story}`, info.project.name);
+    const chart = page.getByRole("img", { name: label, exact: true });
+    await expect(chart.locator("svg")).toBeVisible();
+    const diagonal = chart.locator('svg path[stroke-dasharray]');
+    if (baseline) await expect(diagonal).not.toHaveCount(0);
+    else await expect(diagonal).toHaveCount(0);
+    // ECharts symbols are paths with a transform; the fixture has 21 points.
+    const symbols = chart.locator('svg path[transform][fill]:not([fill="none"])');
+    await expect(symbols.first()).toBeVisible();
+    await symbols.nth(10).hover({ force: true });
+    const tooltip = chart.locator(".evaluation-curve-tooltip");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText("Classifier");
+    await expect(tooltip).toContainText("Threshold:");
+    await page.screenshot({ path: info.outputPath("evaluation-tooltip.png"), fullPage: true });
+    const legend = page.getByRole("group", { name: "Curve legend and summaries" });
+    if (story !== "calibration-fixture") await expect(legend).toContainText("auc");
+    const toggle = legend.getByRole("button").first();
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await chart.locator("svg").boundingBox())!.width).toBeLessThan(390);
+    await expect(legend).toBeVisible();
+    await audit(page);
+    await page.screenshot({ path: info.outputPath("evaluation-mobile.png"), fullPage: true });
+  });
 }
 
 test("EChart JobDock theme follows app, system and CSS overrides without replacing instances", async ({ page }, info) => {
@@ -214,6 +247,13 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
   test(entry.id, async ({ page }, info) => {
     await open(page, entry.id, info.project.name);
     const surface = page.locator("[data-story-surface]");
+    if (/^widgets-evaluationcurvewidget--(loading|empty|error)$/.test(entry.id)) {
+      if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status", { name: "Loading chart" })).toBeVisible();
+      else if (entry.id.endsWith("--error")) { await expect(surface.getByRole("alert")).toHaveText("Chart data could not be loaded."); expect(expectedFailures.get(page)).toBe(1); }
+      else await expect(surface.getByRole("status")).toHaveText("No compatible curve points.");
+      await audit(page);
+      return;
+    }
     if (/^widgets-(featureimportancewidget|regressiondiagnosticswidget)--(loading|empty|error)$/.test(entry.id)) {
       if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status", {name:"Loading chart"})).toBeVisible();
       else if (entry.id.endsWith("--error")) { await expect(surface.getByRole("alert")).toHaveText("Chart data could not be loaded."); expect(expectedFailures.get(page)).toBe(1); }

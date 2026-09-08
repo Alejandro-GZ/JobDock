@@ -5,6 +5,7 @@ import {beforeEach,describe,expect,it,vi} from "vitest";
 import {api} from "@/api";
 import {DataGridWidget} from "@/components/data-grid-widget";
 import {EvaluationCurveWidget} from "@/components/evaluation-curve-widget";
+import {EChart} from "@/components/charts/echart";
 import {ProjectionScatterWidget} from "@/components/projection-scatter-widget";
 import {RegressionDiagnosticsWidget} from "@/components/regression-diagnostics-widget";
 import {TabularChartWidget} from "@/components/tabular-chart-widget";
@@ -12,6 +13,7 @@ import type {DashboardWidget} from "@/lib/dashboard-widgets";
 import type {TablePage} from "@/types";
 
 vi.mock("@/api",()=>({api:{table:vi.fn()}}));
+vi.mock("@/components/charts/echart",()=>({EChart:vi.fn(({label}:{label:string})=><div role="img" aria-label={label}/>)}));
 
 const page:TablePage={
   attempt_id:"attempt",
@@ -33,17 +35,18 @@ describe("tabular observability widgets",()=>{
     vi.mocked(api.table).mockResolvedValueOnce(page);
     const widget:DashboardWidget={id:"grid",type:"data_grid",size:{columns:6,rows:4},position:{x:0,y:0},sources:[{kind:"table",name:"observations"}]};
     view(<DataGridWidget jobID="job" attemptID="attempt" widget={widget} onUpdate={()=>{}}/>);
-    expect(await screen.findByLabelText("observations data grid")).toBeTruthy();
+    expect(await screen.findByRole("table", { name: "observations data grid" })).toBeTruthy();
     expect(screen.getByText("candidate")).toBeTruthy();
     expect(api.table).toHaveBeenCalledWith("job","attempt","observations",expect.stringContaining("limit=50"));
   });
 
-  it("renders reported ROC points and the perfect-reference line",async()=>{
+  it("passes reported ROC points to the engine with bounded API queries",async()=>{
     vi.mocked(api.table).mockResolvedValueOnce({...page,name:"roc",subtype:"roc",columns:[{name:"fpr",type:"number"},{name:"tpr",type:"number"},{name:"threshold",type:"number",nullable:true}],items:[{cursor:1,timestamp:"2026-08-24T12:00:00Z",values:{fpr:.2,tpr:.8,threshold:.6}}]});
     const widget:DashboardWidget={id:"roc",type:"roc_curve",size:{columns:6,rows:4},position:{x:0,y:0},sources:[{kind:"table",name:"roc"}]};
     view(<EvaluationCurveWidget jobID="job" attemptID="attempt" widget={widget}/>);
     expect(await screen.findByRole("img", { name: "ROC curve" })).toBeTruthy();
-    expect(screen.getByText("False-positive rate")).toBeTruthy();
+    expect(vi.mocked(EChart).mock.lastCall?.[0].option).toMatchObject({ xAxis:{name:"False-positive rate"}, series:[{data:[[.2,.8]]},{markLine:{silent:true}}] });
+    expect(api.table).toHaveBeenCalledWith("job","attempt","roc","limit=500");
   });
 
   it("renders bubble dimensions from one bounded table response",async()=>{

@@ -41,8 +41,8 @@ functions, graphic keyframes and timeline autoplay must independently honor
 the same preference when future widgets introduce them.
 
 Point 25 provides lifecycle infrastructure; point 26 adds the JobDock theme.
-Existing widgets and the offline report
-do not import this engine yet. Domain adapters should continue to build models
+EvaluationCurveWidget is the first production/offline consumer (point 27).
+Domain adapters should continue to build models
 separately from the ECharts option renderer.
 
 ## Validation
