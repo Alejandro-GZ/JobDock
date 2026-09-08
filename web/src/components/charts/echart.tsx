@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { init, type ECharts, type EChartsOption } from "echarts";
+import { init, type ECharts, type EChartsOption, type ECElementEvent } from "echarts";
 import { useMotionPreference } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { readJobDockEChartsTheme } from "@/lib/charts/echarts-theme";
@@ -12,6 +12,7 @@ export type EChartProps = {
   loading?: boolean;
   className?: string;
   style?: CSSProperties;
+  onClick?: (event: ECElementEvent) => void;
 };
 
 /** Return a new option; callers retain ownership of their data and settings. */
@@ -27,12 +28,14 @@ export function withReducedMotion(option: EChartsOption, reduced: boolean): ECha
 }
 
 /** Internal engine boundary. Pass a complete option; updates replace old series. */
-export function EChart({ option, label, theme, renderer = "svg", loading = false, className, style }: EChartProps) {
+export function EChart({ option, label, theme, renderer = "svg", loading = false, className, style, onClick }: EChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<ECharts | null>(null);
   const loadingTheme = useRef<Record<string, string>>({});
   const reduced = useMotionPreference();
   const latest = useRef({ option, loading, reduced });
+  const clickHandler = useRef(onClick);
+  useEffect(() => { clickHandler.current = onClick; }, [onClick]);
 
   useEffect(() => {
     latest.current = { option, loading, reduced };
@@ -65,6 +68,7 @@ export function EChart({ option, label, theme, renderer = "svg", loading = false
       if (disposed || element.clientWidth <= 0 || element.clientHeight <= 0) return;
       if (!instance.current) {
         instance.current = init(element, theme ?? resolved?.theme, { renderer });
+        instance.current.on("click", (event: ECElementEvent) => clickHandler.current?.(event));
         apply(instance.current, latest.current, loadingTheme.current);
       } else {
         instance.current.resize({ animation: { duration: 0 } });

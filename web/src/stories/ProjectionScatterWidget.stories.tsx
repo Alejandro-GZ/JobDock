@@ -15,3 +15,7 @@ export const Default: Story = {};
 export const MediumDataset: Story = { args: { widget: widget("embedding_scatter", "projection-medium") } };
 export const SinglePoint: Story = { args: { widget: widget("embedding_scatter", "projection-single") } };
 export const Clusters: Story = { args: { widget: widget("cluster_scatter", "embedding_scatter") } };
+export const LargeDataset: Story = { args: { widget: widget("embedding_scatter", "projection-large") } };
+export const Empty: Story = { args: { widget: widget("embedding_scatter", "projection-empty") } };
+export const Loading: Story = { args: { widget: widget("embedding_scatter", "fixture-loading") } };
+export const Error: Story = { args: { widget: widget("embedding_scatter", "fixture-error") } };

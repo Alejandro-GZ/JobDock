@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }, info) => {
   // Only the explicit error fixture may produce the browser's HTTP 503 diagnostic.
   page.on("console", message => {
     if (message.type() !== "error") return;
-    if (/^widgets-(datagridwidget|featureimportancewidget|regressiondiagnosticswidget|evaluationcurvewidget)--error$/.test(info.title) && /^Failed to load resource: the server responded with a status of 503/.test(message.text())) return;
+    if (/^widgets-(datagridwidget|featureimportancewidget|regressiondiagnosticswidget|evaluationcurvewidget|projectionscatterwidget)--error$/.test(info.title) && /^Failed to load resource: the server responded with a status of 503/.test(message.text())) return;
     errors.push(message.text());
   });
   page.on("response", response => {
@@ -247,6 +247,12 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
   test(entry.id, async ({ page }, info) => {
     await open(page, entry.id, info.project.name);
     const surface = page.locator("[data-story-surface]");
+    if (/^widgets-projectionscatterwidget--(loading|empty|error)$/.test(entry.id)) {
+      if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status", { name: "Loading chart" })).toBeVisible();
+      else if (entry.id.endsWith("--error")) { await expect(surface.getByRole("alert")).toHaveText("Chart data could not be loaded."); expect(expectedFailures.get(page)).toBe(1); }
+      else await expect(surface.getByRole("status")).toHaveText("No projected points.");
+      await audit(page); return;
+    }
     if (entry.id === "widgets-distributionwidget--empty") {
       await expect(surface.getByRole("status")).toHaveText("No compatible distribution data.");
       await audit(page);
@@ -638,4 +644,52 @@ test("Motion responds to preference changes without reloading", async ({ page },
   await expect(example).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "Toggle example" }).click();
   await expect(page.locator('[aria-label="Animation example"]')).toHaveCount(0);
+});
+
+test("Projection canvas supports 20,000 points, zoom, pan and keyboard inspection", async ({ page }, info) => {
+  const queries: URLSearchParams[] = [];
+  page.on("request", request => { const url = new URL(request.url()); if (url.pathname.endsWith("/tables")) queries.push(url.searchParams); });
+  await open(page, "widgets-projectionscatterwidget--large-dataset", info.project.name);
+  const chart = page.getByRole("img", { name: "Embedding scatter with 20000 points" });
+  const canvas = chart.locator("canvas").first();
+  await expect(canvas).toBeVisible();
+  await expect(page.getByText(/20000\/21000 points \(sampled\)/)).toBeVisible();
+  expect(queries).toHaveLength(40); expect(queries.every(q => q.get("limit") === "500" && q.get("sample") === "true")).toBe(true);
+  expect(await chart.locator("*").count()).toBeLessThan(30);
+  await expect(chart.locator("svg, circle")).toHaveCount(0);
+  const pixels = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  await expect.poll(async () => (await pixels()).length).toBeGreaterThan(10000);
+  const before = await pixels();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect.poll(pixels).not.toBe(before);
+  const zoomed = await pixels();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 35, box.y + box.height / 2 + 20, { steps: 8 }); await page.mouse.up();
+  await expect.poll(pixels).not.toBe(zoomed);
+  await page.getByRole("button", { name: "Reset view", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Inspect point" }).fill("20000");
+  await expect(page.locator("output")).toContainText("sample-19999");
+  await page.getByRole("button", { name: "Color: label" }).click();
+  await expect(page.getByRole("button", { name: "Color: cluster" })).toBeVisible();
+  expect(queries).toHaveLength(40);
+  await page.screenshot({ path: info.outputPath("projection-large.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(390);
+  const resized = (await canvas.boundingBox())!; expect(resized.width).toBeCloseTo(resized.height, 0);
+  await audit(page);
+  await page.screenshot({ path: info.outputPath("projection-mobile.png"), fullPage: true });
+});
+
+test("Projection canvas exposes sample tooltips and click selection", async ({ page }, info) => {
+  await open(page, "widgets-projectionscatterwidget--single-point", info.project.name);
+  const chart = page.getByRole("img", { name: "Embedding scatter with 1 points" });
+  const canvas = chart.locator("canvas").first(); await expect(canvas).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  await canvas.hover({ position: { x: 64 + (box.width - 80) / 2, y: 16 + (box.height - 80) / 2 } });
+  await expect(chart.locator(".projection-tooltip")).toContainText("sample-0");
+  await expect(chart.locator(".projection-tooltip")).toContainText("Cluster: A");
+  await page.mouse.click(box.x + 64 + (box.width - 80) / 2, box.y + 16 + (box.height - 80) / 2);
+  await expect(page.locator("output")).toContainText("sample-0");
+  await page.screenshot({ path: info.outputPath("projection-tooltip.png"), fullPage: true });
 });

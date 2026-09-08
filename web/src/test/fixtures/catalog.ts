@@ -16,6 +16,8 @@ export const tableFactories: Record<string, () => TablePage> = {
   "importance-single": () => { const table = importanceFixture(); return { ...table, items: table.items.slice(0, 1), total: 1 }; },
   "importance-zero": () => { const table = importanceFixture(); return { ...table, items: table.items.slice(0, 3).map(item => ({ ...item, values: { ...item.values, value: 0 } })), total: 3 }; },
   "projection-medium": projectionFixture,
+  "projection-large": () => projectionFixture(21000),
+  "projection-empty": () => projectionFixture(0),
   "projection-single": () => projectionFixture(1),
   "regression-residuals": regressionFixture,
   "shap-attributions": shapFixture,

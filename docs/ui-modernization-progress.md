@@ -222,8 +222,16 @@ Each completed point gets its own verified commit.
   26 light/dark browser cases with axe and grouped box/outlier alignment, 6 lazy-route
   checks and all three modes in the network-isolated offline report. See
   [Distribution migration](distribution-migration.md).
-- Next: point 30 — migrate ProjectionScatterWidget to ECharts scatter with canvas,
-  progressive rendering, category colors, tooltips, zoom and pan.
+- Point 30: implemented. ProjectionScatterWidget uses ECharts canvas scatter with
+  progressive rendering, category colors, escaped tooltips, linked zoom/pan and
+  keyboard sample inspection. Equal axis spans and a square viewport preserve
+  projection distances. Bounded sampled API pagination raises capacity from 500
+  to 20,000 points while keeping fewer than 30 chart DOM nodes. Verified:
+  production/report and Storybook builds, TypeScript checks, 10 unit checks,
+  20 light/dark browser cases with axe, 6 lazy-route checks and a 1,200-point
+  network-isolated offline report. See [Projection scatter migration](projection-scatter-migration.md).
+- Next: point 31 — migrate RegressionDiagnosticsWidget to reusable ECharts
+  series/layers, retaining reference lines, residuals, predictions and tooltips.
 
-Points 30–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 31–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

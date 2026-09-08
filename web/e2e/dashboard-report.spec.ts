@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-import { curveFixture, distributionFixture } from "../src/test/fixtures/ml";
+import { curveFixture, distributionFixture, projectionFixture } from "../src/test/fixtures/ml";
 
 test("renders a multi-dashboard report without network access", async ({ page }, testInfo) => {
   const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
@@ -35,6 +35,10 @@ test("renders a multi-dashboard report without network access", async ({ page },
     {...tableDashboard.config.widgets[0],id:"histogram",type:"histogram",sources:[{kind:"distribution",name:"latency"}],size:{columns:6,rows:6}},
     {...tableDashboard.config.widgets[0],id:"boxplot",type:"boxplot",sources:[{kind:"distribution",name:"latency"}],size:{columns:6,rows:6},position:{x:6,y:0}},
     {...tableDashboard.config.widgets[0],id:"violin",type:"violin",sources:[{kind:"distribution",name:"latency"}],size:{columns:6,rows:6},position:{x:0,y:6}},
+  ]}});
+  Object.assign(manifest.sources.tables, { projection: projectionFixture(1200) });
+  manifest.dashboards.push({...tableDashboard,id:"projection",name:"Projection",config:{widgets:[
+    {...tableDashboard.config.widgets[0],id:"projection",type:"embedding_scatter",sources:[{kind:"table",name:"projection"}],size:{columns:12,rows:8}},
   ]}});
   const encoded=Buffer.from(JSON.stringify(manifest)).toString("base64");
   const safeRuntime=runtime.replaceAll("</script","<\\/script");
@@ -100,6 +104,13 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await page.getByRole("tab", {name:"Distributions",exact:true}).click();
   for (const type of ["histogram", "boxplot", "violin"]) await expect(page.getByRole("img", {name:`${type} distribution with 1 series`}).locator("svg")).toBeVisible();
   await page.screenshot({path:testInfo.outputPath("offline-distributions.png"),fullPage:true});
+  expect(runtimeErrors).toEqual([]);
+  await page.getByRole("tab", {name:"Projection",exact:true}).click();
+  await expect(page.getByRole("img", {name:"Embedding scatter with 1200 points"}).locator("canvas").first()).toBeVisible();
+  await page.getByRole("spinbutton", {name:"Inspect point"}).fill("1200");
+  await expect(page.locator("output")).toContainText("sample-1199");
+  await page.getByRole("button", {name:"Zoom in",exact:true}).click();
+  await page.screenshot({path:testInfo.outputPath("offline-projection.png"),fullPage:true});
   expect(runtimeErrors).toEqual([]);
   expect(externalRequests).toEqual([]);
 });

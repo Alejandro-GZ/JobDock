@@ -4,11 +4,11 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EChart } from "./echart";
 
-const engine = vi.hoisted(() => ({ instances: [] as Array<{ setTheme: ReturnType<typeof vi.fn>; setOption: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; showLoading: ReturnType<typeof vi.fn>; hideLoading: ReturnType<typeof vi.fn> }>, reduced: false, color: "white" }));
+const engine = vi.hoisted(() => ({ instances: [] as Array<{ on: ReturnType<typeof vi.fn>; setTheme: ReturnType<typeof vi.fn>; setOption: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; showLoading: ReturnType<typeof vi.fn>; hideLoading: ReturnType<typeof vi.fn> }>, reduced: false, color: "white" }));
 vi.mock("@/lib/charts/echarts-theme", () => ({ readJobDockEChartsTheme: () => ({ theme: { backgroundColor: engine.color }, loading: {} }) }));
 vi.mock("@/lib/motion", () => ({ useMotionPreference: () => engine.reduced }));
 vi.mock("echarts", () => ({ init: vi.fn(() => {
-  const chart = { setTheme: vi.fn(), setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), showLoading: vi.fn(), hideLoading: vi.fn() };
+  const chart = { on: vi.fn(), setTheme: vi.fn(), setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), showLoading: vi.fn(), hideLoading: vi.fn() };
   engine.instances.push(chart);
   return chart;
 }) }));
@@ -90,4 +90,16 @@ it("reacts to reduced motion without mutating options or leaving an animated spi
   engine.reduced = false;
   view.rerender(<EChart option={animated} label="Samples" loading/>);
   expect(chart.setOption.mock.lastCall?.[0]).toEqual(animated);
+});
+
+it("delivers clicks to the latest callback without rebuilding the instance", () => {
+  const first = vi.fn(), next = vi.fn();
+  const view = render(<EChart option={option} label="Samples" onClick={first}/>);
+  const chart = engine.instances[0];
+  const event = { value: [1, 2, 7, 0] };
+  act(() => chart.on.mock.calls[0][1](event));
+  expect(first).toHaveBeenCalledWith(event);
+  view.rerender(<EChart option={option} label="Samples" onClick={next}/>);
+  act(() => chart.on.mock.calls[0][1](event));
+  expect(next).toHaveBeenCalledWith(event); expect(chart.on).toHaveBeenCalledOnce();
 });
