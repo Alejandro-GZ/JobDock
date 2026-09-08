@@ -16,3 +16,6 @@ export const Residuals: Story = { args: { widget: widget("residual_plot", "predi
 export const Loading: Story = { args: { widget: widget("prediction_vs_actual", "fixture-loading") } };
 export const Empty: Story = { args: { widget: widget("prediction_vs_actual", "grid-empty") } };
 export const Error: Story = { args: { widget: widget("prediction_vs_actual", "fixture-error") } };
+export const ActualBasis: Story = { args: { widget: { ...widget("residual_plot", "regression-residuals"), residual_x_axis: "actual" } } };
+export const ReverseWithUnits: Story = { args: { widget: { ...widget("residual_plot", "regression-reverse"), residual_x_axis: "actual" } } };
+export const SinglePoint: Story = { args: { widget: widget("prediction_vs_actual", "regression-single") } };

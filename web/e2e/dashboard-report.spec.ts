@@ -23,6 +23,7 @@ test("renders a multi-dashboard report without network access", async ({ page },
   manifest.dashboards.push({...tableDashboard,id:"charts",name:"Charts",config:{widgets:[
     {...tableDashboard.config.widgets[0],id:"importance",type:"feature_importance",size:{columns:6,rows:6}},
     {...tableDashboard.config.widgets[0],id:"regression",type:"prediction_vs_actual",size:{columns:6,rows:6},position:{x:6,y:0}},
+    {...tableDashboard.config.widgets[0],id:"residual",type:"residual_plot",size:{columns:6,rows:6},position:{x:0,y:6}},
   ]}});
   Object.assign(manifest.sources.tables, { roc: curveFixture("roc_curve"), pr: curveFixture("precision_recall_curve"), calibration: curveFixture("calibration_curve") });
   manifest.dashboards.push({...tableDashboard,id:"curves",name:"Curves",config:{widgets:[
@@ -92,7 +93,9 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await page.getByRole("tab", {name:"Charts",exact:true}).click();
   await expect(page.getByRole("region", {name:"Feature importance values"})).toBeVisible();
   await expect(page.getByRole("img", {name:"Feature importance bars"}).locator("svg")).toBeVisible();
-  await expect(page.getByRole("img", {name:"Prediction versus actual scatter with 400 points"})).toBeVisible();
+  await expect(page.getByRole("img", {name:"Prediction versus actual scatter with 400 points"}).locator("svg")).toBeVisible();
+  await expect(page.getByRole("img", {name:"Residual scatter with 400 points"}).locator("svg")).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("offline-regression.png"),fullPage:true});
   await page.getByRole("tab", {name:"Curves",exact:true}).click();
   for (const name of ["ROC curve", "Precision–Recall curve", "Calibration curve"]) await expect(page.getByRole("img", {name,exact:true}).locator("svg")).toBeVisible();
   const curveLegend = page.getByRole("group", {name:"Curve legend and summaries"}).first();

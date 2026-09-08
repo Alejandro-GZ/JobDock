@@ -20,5 +20,7 @@ export const tableFactories: Record<string, () => TablePage> = {
   "projection-empty": () => projectionFixture(0),
   "projection-single": () => projectionFixture(1),
   "regression-residuals": regressionFixture,
+  "regression-reverse": () => { const table = regressionFixture(); table.metadata = { ...table.metadata, residual_definition: "prediction_minus_actual" }; table.columns[0].unit = "ms"; return table; },
+  "regression-single": () => { const table = regressionFixture(); table.items = table.items.slice(0, 1); table.items[0].values = { actual: 0, prediction: 0 }; table.total = 1; return table; },
   "shap-attributions": shapFixture,
 };

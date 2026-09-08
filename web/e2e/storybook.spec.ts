@@ -571,13 +571,13 @@ test("Chart adapters preserve importance controls and regression resize", async 
   await expect(page.getByRole("button", { name: "Magnitude", exact: true })).toBeVisible();
   await open(page, "widgets-regressiondiagnosticswidget--default", info.project.name);
   const chart = page.getByRole("img", { name: /^Prediction versus actual scatter/ });
-  const dimensions = await chart.getAttribute("data-plot-size");
-  const [width, height] = dimensions!.split("x");
-  expect(width).toBe(height);
+  const svg = chart.locator("svg");
+  await expect(svg).toBeVisible();
+  const dimensions = (await svg.boundingBox())!;
+  expect(dimensions.width).toBeCloseTo(dimensions.height, 0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(chart).not.toHaveAttribute("data-plot-size", dimensions!);
-  expect(await chart.locator("circle title").first().textContent()).toMatch(/x .*y /);
-  expect(await chart.getAttribute("viewBox")).not.toMatch(/NaN|Infinity/);
+  await expect.poll(async () => (await svg.boundingBox())!.width).toBeLessThan(dimensions.width);
+  await expect(page.getByRole("list", { name: "Regression observations" })).toContainText(/x .*y /);
   await audit(page);
   await page.screenshot({ path: info.outputPath("chart-mobile.png"), fullPage: true });
 });
@@ -693,3 +693,26 @@ test("Projection canvas exposes sample tooltips and click selection", async ({ p
   await expect(page.locator("output")).toContainText("sample-0");
   await page.screenshot({ path: info.outputPath("projection-tooltip.png"), fullPage: true });
 });
+
+for (const variant of ["default", "reverse-with-units"] as const) {
+  test(`Regression ${variant} preserves reference, tooltip, legend and responsive axes`, async ({ page }, info) => {
+    await open(page, `widgets-regressiondiagnosticswidget--${variant}`, info.project.name);
+    const chart = page.getByRole("img", { name: /^(Residual|Prediction versus actual) scatter/ });
+    const svg = chart.locator("svg"); await expect(svg).toBeVisible();
+    const reference = svg.locator('path[stroke-dasharray]'); await expect(reference).toHaveCount(1);
+    const symbols = svg.locator('path[transform][fill]:not([fill="none"])');
+    const initial = await symbols.count(); expect(initial).toBeGreaterThan(1);
+    await symbols.nth(5).hover({ force: true });
+    await expect(chart.locator(".regression-tooltip")).toBeVisible();
+    await expect(chart.locator(".regression-tooltip")).toContainText(/x .*y /);
+    if (variant === "reverse-with-units") { await expect(chart.locator(".regression-tooltip")).toContainText("ms"); await expect(page.getByText(/RMSE/)).toBeVisible(); }
+    await page.screenshot({ path: info.outputPath("regression-tooltip.png"), fullPage: true });
+    const legend = svg.locator("text").filter({ hasText: "Training" }).last();
+    await legend.click(); await expect.poll(() => symbols.count()).toBeLessThan(initial);
+    await expect(reference).toHaveCount(1);
+    await legend.click(); await expect(symbols).toHaveCount(initial);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await svg.boundingBox())!.width).toBeLessThan(390);
+    await audit(page); await page.screenshot({ path: info.outputPath("regression-mobile.png"), fullPage: true });
+  });
+}

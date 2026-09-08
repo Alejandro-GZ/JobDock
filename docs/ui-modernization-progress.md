@@ -230,8 +230,15 @@ Each completed point gets its own verified commit.
   production/report and Storybook builds, TypeScript checks, 10 unit checks,
   20 light/dark browser cases with axe, 6 lazy-route checks and a 1,200-point
   network-isolated offline report. See [Projection scatter migration](projection-scatter-migration.md).
-- Next: point 31 — migrate RegressionDiagnosticsWidget to reusable ECharts
-  series/layers, retaining reference lines, residuals, predictions and tooltips.
+- Point 31: implemented. RegressionDiagnosticsWidget uses reusable ECharts
+  scatter and independent reference layers for observed/predicted values and
+  residuals. Preserves residual sign/basis, equal prediction scales, group colors,
+  units and summaries; engine axes, ticks, tooltips and legends replace manual SVG.
+  Verified: production/report and Storybook builds, TypeScript checks, 15 unit
+  checks, 24 light/dark browser cases with axe, 6 lazy-route checks and both views
+  in the network-isolated report. See [Regression diagnostics migration](regression-diagnostics-migration.md).
+- Next: point 32 — evaluate HeatmapWidget against ECharts heatmap, documenting
+  visual/functional benchmarks and migrating only if it matches or improves it.
 
-Points 31–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 32–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

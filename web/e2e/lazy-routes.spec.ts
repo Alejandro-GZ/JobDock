@@ -69,7 +69,7 @@ test("Job Detail loads metrics and templates only when requested", async ({ page
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => requested.add(new URL(request.url()).pathname));
   const metrics = componentChunk("metrics-panel"), templates = componentChunk("dashboard-template-picker");
-  const widgets = ["evaluation-curve-widget", "feature-importance-widget", "distribution-widget", "shap-summary-widget", "projection-scatter-widget", "live-logs", "observation-plot"].map(componentChunk);
+  const widgets = ["evaluation-curve-widget", "feature-importance-widget", "distribution-widget", "shap-summary-widget", "projection-scatter-widget", "regression-diagnostics-widget", "live-logs", "observation-plot"].map(componentChunk);
   await page.goto("/jobs/job-1");
   await expect(page.getByRole("heading", { name: "Allocated resources" })).toBeVisible();
   expect([metrics, templates, ...widgets].filter(chunk => requested.has(chunk))).toEqual([]);
