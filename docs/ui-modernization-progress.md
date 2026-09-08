@@ -174,8 +174,15 @@ Each completed point gets its own verified commit.
   Storybook builds, TypeScript checks, 4 adapter tests, 26 light/dark browser
   cases with axe and both widgets in the offline report. See
   [Chart architecture](chart-architecture.md).
-- Next: point 24 — add shadcn Charts/Recharts wrappers for simple line, area,
-  bar and scatter charts with JobDock themes, tooltips and legends.
+- Point 24: implemented. Recharts 3.10.1 with shadcn ChartContainer, tooltip
+  and legend primitives; reusable line, area, bar and scatter wrappers consume
+  the common chart model. JobDock light/dark palettes, units, responsive sizing,
+  keyboard interaction and loading/empty/error states are shared. Resize
+  dismisses stale tooltips without losing keyboard focus. Verified: production/
+  report and Storybook builds, TypeScript checks, 6 unit checks and 30 light/dark
+  browser cases with axe and narrow-screen interaction. See [Simple charts](recharts.md).
+- Next: point 25 — add Apache ECharts with an internal React wrapper for init,
+  resize, disposal, theme, option updates and loading.
 
-Points 24–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 25–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

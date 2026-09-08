@@ -36,6 +36,34 @@ async function open(page: Page, id: string, theme: string) {
   if (!id.endsWith("--loading")) await expect(page.locator("[data-story-surface] .animate-pulse")).toHaveCount(0);
 }
 
+for (const kind of ["line", "area", "bar", "scatter"]) {
+  test(`Simple chart ${kind} tooltip, keyboard and resize`, async ({ page }, info) => {
+    await open(page, `charts-simplecharts--${kind}`, info.project.name);
+    const chart = page.getByRole("region", { name: "Latency by step" });
+    await expect(chart.getByText("Latency (ms)", { exact: true })).toBeVisible();
+    await expect(chart.locator(".recharts-legend-wrapper")).toContainText("Training");
+    const surface = chart.locator("svg.recharts-surface");
+    await surface.focus();
+    await page.keyboard.press("ArrowRight");
+    const tooltip = chart.locator(".recharts-tooltip-wrapper");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText("ms");
+    await expect(tooltip).toContainText(/Training|Validation/);
+    await audit(page);
+    await page.screenshot({ path: info.outputPath("chart-desktop.png"), fullPage: true });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect.poll(async () => (await surface.boundingBox())!.width).toBeLessThan(320);
+    await page.screenshot({ path: info.outputPath("chart-mobile.png"), fullPage: true });
+    await expect(tooltip).not.toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(tooltip).toBeVisible();
+    await expect.poll(() => chart.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await audit(page);
+    await page.screenshot({ path: info.outputPath("chart-mobile.png"), fullPage: true });
+  });
+}
+
 for (const sizing of ["fixed", "dynamic"]) {
   test(`Virtual table ${sizing} bounds rows, scrolls and resizes`, async ({ page }, info) => {
     await open(page, `tables-datatable--virtual-${sizing}`, info.project.name);
@@ -124,6 +152,11 @@ for (const entry of Object.values(index.entries).filter(entry => entry.type === 
       if (entry.id.endsWith("--loading")) await expect(surface.getByRole("status", {name:"Loading chart"})).toBeVisible();
       else if (entry.id.endsWith("--error")) { await expect(surface.getByRole("alert")).toHaveText("Chart data could not be loaded."); expect(expectedFailures.get(page)).toBe(1); }
       else await expect(surface.getByRole("status")).toHaveText(entry.id.includes("featureimportance") ? "No feature importance values." : "No regression observations.");
+      await audit(page);
+      return;
+    }
+    if (entry.id === "charts-simplecharts--loading") {
+      await expect(surface.getByRole("status", { name: "Loading chart" })).toBeVisible();
       await audit(page);
       return;
     }
