@@ -268,8 +268,17 @@ Each completed point gets its own verified commit.
   Storybook TypeScript/build, production/report builds and 6 light/dark browser
   checks with axe, mobile bounds, restoration and no-overlap assertions.
   See [React Grid Layout prototype](react-grid-layout-prototype.md).
-- Next: point 35 — create the pure DashboardWidget ↔ RGL adapter with validation
-  and tests for roundtrips, missing widgets, geometry, constraints and collisions.
+- Point 35: implemented. Pure dashboardWidgetsToLayout/layoutToDashboardWidgets
+  functions preserve IDs, exact geometry, widget order and domain metadata,
+  applying trusted per-widget constraints. Atomic validation rejects incomplete
+  layouts, duplicate/unknown IDs, unsafe geometry, bounds violations, collisions
+  and unnormalized legacy grids; no silent packing or deletion occurs. The RGL
+  prototype now uses the adapter for initialization and JSON restore. Verified:
+  25 adapter and 6 existing helper tests, TypeScript checks, production/report and
+  Storybook builds, and 6 light/dark browser cases. See
+  [Dashboard layout adapter](dashboard-layout-adapter.md).
+- Next: point 36 — replace internal dashboard drag with RGL while preserving
+  separate WidgetPalette drag and the existing dashboard integration contract.
 
-Points 35–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 36–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

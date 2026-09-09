@@ -1,30 +1,27 @@
 import { useState } from "react";
-import { Responsive, useContainerWidth, noCompactor, verticalCompactor, collides, type Layout, type ResponsiveLayouts } from "react-grid-layout";
+import { Responsive, useContainerWidth, noCompactor, verticalCompactor, type ResponsiveLayouts } from "react-grid-layout";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { DashboardWidget } from "@/lib/dashboard-widgets";
+import { dashboardWidgetsToLayout, layoutToDashboardWidgets } from "@/lib/dashboard-layout";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
 const widgets: DashboardWidget[] = Array.from({ length: 8 }, (_, i) => ({ id: `widget-${i + 1}`, type: "kpi", title: `Widget ${i + 1}`, grid_columns: 12,
   position: { x: (i % 4) * 3, y: Math.floor(i / 4) * 5 }, size: { columns: 3, rows: 3 }, sources: [{ kind: "metric", name: `metric-${i + 1}` }] }));
 const columns = { desktop: 12, mobile: 6 };
+const constraints = Object.fromEntries(widgets.map(widget => [widget.id, {minW:2,maxW:6,minH:2,maxH:6}]));
 function initialLayouts(): ResponsiveLayouts {
-  const desktop = widgets.map(w => ({ i: w.id, x: w.position.x, y: w.position.y, w: w.size.columns, h: w.size.rows, minW: 2, maxW: 6, minH: 2, maxH: 6 }));
-  return { desktop, mobile: desktop.map((item, i) => ({ ...item, x: (i % 2) * 3, y: Math.floor(i / 2) * 3 })) };
+  const mobileWidgets = widgets.map((widget, i) => ({ ...widget, position: { x: (i % 2) * 3, y: Math.floor(i / 2) * 3 } }));
+  return { desktop: dashboardWidgetsToLayout(widgets, {constraints}), mobile: dashboardWidgetsToLayout(mobileWidgets, {columns:6,constraints}) };
 }
 function restoreSnapshot(text: string): ResponsiveLayouts {
   const parsed = JSON.parse(text);
   if (parsed.version !== 1 || !parsed.layouts) throw new Error("Unsupported snapshot");
-  for (const [key, cols] of Object.entries(columns)) {
-    const layout = parsed.layouts[key] as Layout;
-    if (!Array.isArray(layout) || layout.length !== widgets.length || new Set(layout.map(v => v.i)).size !== widgets.length) throw new Error("Expected eight unique widgets");
-    for (const item of layout) {
-      if (!widgets.some(w => w.id === item.i) || ![item.x, item.y, item.w, item.h].every(Number.isInteger) || item.x < 0 || item.y < 0 || item.w < 2 || item.w > 6 || item.h < 2 || item.h > 6 || item.x + item.w > cols) throw new Error("Invalid widget bounds");
-      if (layout.some(other => other.i !== item.i && collides(item, other))) throw new Error("Overlapping widgets");
-    }
-  }
-  // Restore geometry only; runtime constraints are trusted prototype defaults.
-  return Object.fromEntries(Object.keys(columns).map(key => [key, parsed.layouts[key].map((item: { i: string; x: number; y: number; w: number; h: number }) => ({ i: item.i, x: item.x, y: item.y, w: item.w, h: item.h, minW: 2, maxW: 6, minH: 2, maxH: 6 }))]));
+  return Object.fromEntries(Object.entries(columns).map(([key, cols]) => {
+    const options = {columns:cols,constraints};
+    const restored = layoutToDashboardWidgets(parsed.layouts[key], widgets, options);
+    return [key, dashboardWidgetsToLayout(restored, options)];
+  }));
 }
 function GridLayoutPrototype() {
   const { width, containerRef, mounted } = useContainerWidth();

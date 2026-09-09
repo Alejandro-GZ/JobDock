@@ -1,5 +1,10 @@
 # React Grid Layout v2 prototype (point 34)
 
+Point 35 update: initialization and JSON restore now use the shared
+[DashboardWidget ↔ RGL adapter](dashboard-layout-adapter.md). The mapping described
+below was introduced inline in point 34; its validation and trusted constraint
+policy now live in the adapter rather than duplicated prototype code.
+
 The isolated Storybook story `Evaluation/GridLayoutPrototype / EightWidgets`
 evaluates React Grid Layout **2.2.4**, pinned as a development dependency. Its
 styles and runtime are imported only by the story. The production dashboard,
