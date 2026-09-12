@@ -277,8 +277,17 @@ Each completed point gets its own verified commit.
   25 adapter and 6 existing helper tests, TypeScript checks, production/report and
   Storybook builds, and 6 light/dark browser cases. See
   [Dashboard layout adapter](dashboard-layout-adapter.md).
-- Next: point 36 — replace internal dashboard drag with RGL while preserving
-  separate WidgetPalette drag and the existing dashboard integration contract.
+- Point 36: implemented. Production and offline dashboards render through RGL
+  with explicit positions, grip-only internal drag, keyboard movement, blocked
+  collisions and preserved holes. Final geometry passes through the adapter and
+  existing save callback; canonical valid positions survive reload. Native widget
+  and appearance palette drag stays separate. RGL replaces the Motion positional
+  wrapper; direct manipulation and reduced motion suppress CSS transitions.
+  Verified: 32 unit tests, TypeScript checks, production/report builds, four
+  light/dark browser interaction runs and the offline report. See
+  [Dashboard RGL integration](dashboard-rgl-integration.md).
+- Next: point 37 — replace manual resize with RGL, preserving constraints,
+  preview and persisted dimensions.
 
-Points 36–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 37–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

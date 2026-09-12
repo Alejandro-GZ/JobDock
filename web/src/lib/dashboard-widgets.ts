@@ -1,3 +1,5 @@
+import { dashboardWidgetsToLayout } from "./dashboard-layout";
+
 export type DashboardWidgetType = "lineplot" | "loss_curve" | "learning_curve" | "anomaly_timeline" | "feature_importance" | "shap_summary" | "partial_dependence" | "embedding_scatter" | "cluster_scatter" | "barplot" | "area_chart" | "stacked_bar" | "scatterplot" | "starplot" | "histogram" | "boxplot" | "violin" | "heatmap" | "correlation_heatmap" | "confusion_matrix" | "data_grid" | "roc_curve" | "precision_recall_curve" | "calibration_curve" | "prediction_vs_actual" | "residual_plot" | "bubble_chart" | "parallel_coordinates" | "pie_chart" | "donut_chart" | "treemap" | "waterfall" | "progress" | "logs" | "kpi" | "gauge";
 export type ScalarAggregation = "last" | "min" | "max" | "avg";
 export type DashboardSourceKind = "metric" | "resource" | "distribution" | "matrix" | "table" | "progress" | "log";
@@ -217,6 +219,11 @@ export function restoreDashboardWidgets(value:unknown):DashboardWidget[]|null{
     });
   }
   if(new Set(widgets.map(widget=>widget.id)).size!==widgets.length)return null;
+  // Canonical RGL positions include intentional holes. Legacy/invalid layouts
+  // retain the existing first-fit recovery path.
+  if (value.every(candidate => (candidate as DashboardWidget).grid_columns === 12)) {
+    try { dashboardWidgetsToLayout(widgets); return widgets; } catch { /* Recover below. */ }
+  }
   return layoutDashboardWidgets(widgets);
 }
 

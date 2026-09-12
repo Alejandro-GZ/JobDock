@@ -58,6 +58,14 @@ describe("dashboard widget model",()=>{
     expect(resized.find(item=>item.id==="two")?.size).toEqual({columns:2,rows:2});
   });
 
+  it("preserves canonical positions across save/restore and recovers overlapping old layouts",()=>{
+    const widgets=layoutDashboardWidgets([createDashboardWidget("kpi",sources,"one"),createDashboardWidget("kpi",sources,"two")]);
+    widgets[1].position={x:7,y:8};
+    expect(restoreDashboardWidgets(JSON.parse(JSON.stringify(widgets)))?.map(widget=>widget.position)).toEqual([{x:0,y:0},{x:7,y:8}]);
+    widgets[1].position={x:0,y:0};
+    expect(restoreDashboardWidgets(widgets)?.map(widget=>widget.position)).toEqual([{x:0,y:0},{x:3,y:0}]);
+  });
+
   it("restores versioned widget data and safely rejects invalid saved layouts",()=>{
     const restored=restoreDashboardWidgets([{id:"saved",type:"lineplot",title:"Custom loss",size:{columns:2,rows:1},position:{x:1,y:9},sources:[{kind:"metric",name:"missing"}],x_axis:"step",appearance:{schema_version:1,subtitle:"Validation",color_scheme:"cool",series:{"metric:missing":{label:"Objective",unit:"ratio",color:"#ABCDEF"},invalid:{color:"red"}},legend:"open",show_grid:false,x_axis:{label:"Step",scale:"log",range:"manual",min:1,max:100},y_axis:{range:"auto"},line_style:"dotted",line_width:3,show_points:true,point_size:4,opacity:.7,future_property:true}}]);
     expect(restored?.[0]).toMatchObject({id:"saved",title:"Custom loss",position:{x:0,y:0},sources:[{kind:"metric",name:"missing"}],x_axis:"step",appearance:{schema_version:1,subtitle:"Validation",color_scheme:"cool",series:{"metric:missing":{label:"Objective",unit:"ratio",color:"#abcdef"}},legend:"open",show_grid:false,x_axis:{label:"Step",scale:"log",range:"manual",min:1,max:100},y_axis:{range:"auto"},line_style:"dotted",line_width:3,show_points:true,point_size:4,opacity:.7}});
