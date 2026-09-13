@@ -290,10 +290,6 @@ export function moveDashboardWidget(widgets: DashboardWidget[], id: string, targ
   return layoutDashboardWidgets(ordered);
 }
 
-export function resizeDashboardWidget(widgets: DashboardWidget[], id: string, size: DashboardWidgetSize) {
-  return layoutDashboardWidgets(widgets.map(widget=>widget.id===id?{...widget,size:{columns:clampColumns(size.columns),rows:clampRows(size.rows)}}:widget));
-}
-
 export function compatibleSourceKinds(type: DashboardWidgetType): DashboardSourceKind[] {
 	if(type==="loss_curve"||type==="learning_curve"||type==="anomaly_timeline")return ["metric"];
   if (type === "confusion_matrix" || type === "heatmap" || type === "correlation_heatmap") return ["matrix"];

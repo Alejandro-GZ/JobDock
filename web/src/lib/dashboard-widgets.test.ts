@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compatibleSourceKinds, createDashboardWidget, defaultDashboardWidgets, layoutDashboardWidgets, moveDashboardWidget, removeDashboardWidget, resizeDashboardWidget, restoreDashboardWidgets, widgetCatalog } from "./dashboard-widgets";
+import { compatibleSourceKinds, createDashboardWidget, defaultDashboardWidgets, layoutDashboardWidgets, moveDashboardWidget, removeDashboardWidget, restoreDashboardWidgets, widgetCatalog } from "./dashboard-widgets";
 
 const sources={metrics:["loss","accuracy"],resources:["cpu"],matrices:["validation"],progress:true,logs:true};
 
@@ -45,7 +45,7 @@ describe("dashboard widget model",()=>{
     expect(subtle[0].appearance).toMatchObject({border_style:"subtle",border_color:"#123abc"});
   });
 
-  it("reorders and resizes without overlapping occupied grid cells",()=>{
+  it("reorders without overlapping occupied grid cells",()=>{
     const widgets=layoutDashboardWidgets([
       {id:"one",type:"lineplot",size:{columns:1,rows:2},position:{x:0,y:0},sources:[]},
       {id:"two",type:"barplot",size:{columns:1,rows:1},position:{x:0,y:0},sources:[]},
@@ -54,8 +54,6 @@ describe("dashboard widget model",()=>{
     expect(widgets.map(item=>item.position)).toEqual([{x:0,y:0},{x:1,y:0},{x:2,y:0}]);
     const moved=moveDashboardWidget(widgets,"three","earlier");
     expect(moved.map(item=>item.id)).toEqual(["one","three","two"]);
-    const resized=resizeDashboardWidget(moved,"two",{columns:2,rows:2});
-    expect(resized.find(item=>item.id==="two")?.size).toEqual({columns:2,rows:2});
   });
 
   it("preserves canonical positions across save/restore and recovers overlapping old layouts",()=>{

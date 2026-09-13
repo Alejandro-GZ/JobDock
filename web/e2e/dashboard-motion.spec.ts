@@ -20,6 +20,17 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     const enabled = reducedMotion === "reduce" ? "disabled" : "enabled";
     await expect(first).toHaveAttribute("data-layout-motion", enabled);
     if (reducedMotion === "reduce") await expect(first).toHaveCSS("transition-property", "none");
+    const resize = async (dx: number, dy: number) => {
+      const grip = first.getByRole("img", {name:"Drag to resize widget"});
+      await grip.hover();
+      const box = (await grip.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, {steps:12});
+      await page.mouse.up();
+    };
+    await resize(100, 0); // Adjacent widget blocks expansion.
+    await expect(first).toHaveAttribute("data-size", "6x4");
     const second = page.locator('[data-widget-id="second"]');
     const moveHandle = second.getByRole("button", { name: "Move KPI / Scorecard widget" });
     await expect(second.locator("section")).not.toHaveAttribute("draggable", "true");
@@ -48,7 +59,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await expect(second.getByRole("button", {name: "Move KPI / Scorecard widget"})).toHaveCount(0);
     await page.getByRole("button", { name: "Edit dashboard", exact: true }).click();
     await expect(second).toHaveAttribute("data-position", persistedPosition!);
-    const handle = first.getByRole("button", { name: "Drag to resize widget" });
+    const handle = first.getByRole("img", { name: "Drag to resize widget" });
     await handle.hover();
     const bounds = await handle.boundingBox();
     await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
@@ -57,12 +68,26 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await page.mouse.move(bounds!.x - 90, bounds!.y + 65, { steps: 4 });
     await expect(first).not.toHaveAttribute("data-size", "6x4");
     const size = await first.getAttribute("data-size");
+    expect(saved.widgets.find(widget=>widget.id==="first")?.size).toEqual({columns:6,rows:4});
     await page.mouse.up();
     await expect(first).toHaveAttribute("data-layout-motion", enabled);
     await expect(first).toHaveAttribute("data-size", size!);
+    await expect(second).toHaveAttribute("data-position", persistedPosition!);
+    await expect.poll(()=>{const value=saved.widgets.find(widget=>widget.id==="first")!.size;return `${value.columns}x${value.rows}`;}).toBe(size);
+    await page.reload();
+    await page.getByRole("tab", {name:"Metrics",exact:true}).click();
+    await expect(first).toHaveAttribute("data-size",size!);
+    await expect(first.getByRole("img",{name:"Drag to resize widget"})).not.toBeVisible();
+    await page.getByRole("button",{name:"Edit dashboard",exact:true}).click();
     await second.getByRole("button", { name: "Remove widget", exact: true }).click();
     await expect(second).toHaveCount(0);
     await expect(tiles).toHaveCount(1);
+    await resize(-1000,-1000);
+    await expect(first).toHaveAttribute("data-size","1x1");
+    await resize(1600,1600);
+    await expect(first).toHaveAttribute("data-size","12x12");
+    await expect.poll(()=>saved.widgets[0].size).toEqual({columns:12,rows:12});
+    await resize(-300,-400);
     const palette = page.getByRole("complementary", { name: "Widget library" }).locator('[draggable="true"]').filter({ has: page.getByText("Bar plot", { exact: true }) });
     const insertion = await page.evaluateHandle(() => new DataTransfer());
     await palette.dispatchEvent("dragstart", { dataTransfer: insertion });
@@ -71,6 +96,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await tiles.first().dispatchEvent("drop", { dataTransfer: insertion });
     await expect(page.locator('[data-widget-type="barplot"]')).toHaveAttribute("data-layout-motion", enabled);
     await expect.poll(() => saved.widgets.length).toBe(2);
+    await expect(first.getByRole("img", {name:"Drag to resize widget"})).toBeVisible();
     await tiles.evaluateAll(async elements => { await Promise.all(elements.flatMap(element=>element.getAnimations().map(animation=>animation.finished))); });
     await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true });
     expect(unexpected).toEqual([]);

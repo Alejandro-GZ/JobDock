@@ -22,13 +22,33 @@ RGL owns positional transitions. The obsolete Motion tile wrapper is removed to
 avoid competing transforms. Transitions are disabled during direct manipulation
 and under reduced motion, with a CSS override for RGL's unlayered styles.
 
-WidgetPalette insertion, deletion and manual resize still use the existing packing
-helpers. Point 37 replaces resize, point 38 introduces responsive layouts, and
-point 39 covers the broader saved-layout compatibility migration. This point does
-not introduce a new persisted schema or mobile layout.
+WidgetPalette insertion and deletion still use the existing packing helpers.
+Point 38 introduces responsive layouts, and point 39 covers the broader saved-layout
+compatibility migration. No new persisted schema or mobile layout is introduced.
+
+## RGL resize (point 37)
+
+RGL now owns the southeast resize handle, pointer/touch processing, pixel-to-cell
+conversion, collision checks and preview geometry. Resizing is available only in
+edit mode. The adapter supplies minW/minH=1 and maxW/maxH=12 for every widget,
+preserving the previous limits; there were no additional widget-type limits in
+the manual editor. Trusted per-widget constraints remain supported by the adapter.
+Only the southeast corner is configured, matching the previous editor.
+
+The preview updates dimension labels without replacing the committed layout or
+triggering persistence. onResizeStop validates and saves the final geometry once.
+Neighbours and intentional holes stay in place, including after reload. Native
+palette preview remains separate. The old global pointer listeners, manual size
+rounding and resizeDashboardWidget packing helper have been removed.
+
+Browser coverage in both themes and motion preferences checks collision blocking,
+live preview without an intermediate save, unchanged neighbour geometry, committed
+dimensions after reload, hidden handles outside editing, 1x1/12x12 limits and the
+existing drag, keyboard, removal and palette flows. Adapter tests separately cover
+trusted per-widget constraints. The offline report stays read-only.
 
 Verification covers adapter/restoration unit tests, TypeScript, production/report
 builds, light/dark browser runs with both motion preferences, grip movement,
-keyboard collisions, save/reload geometry, read-only mode, manual resize, removal,
+keyboard collisions, save/reload geometry, read-only mode, RGL resize, removal,
 palette insertion and the offline multi-dashboard report. Tests wait for editor
 geometry to settle before pointer operations and check computed reduced-motion CSS.

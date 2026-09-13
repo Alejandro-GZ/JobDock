@@ -286,8 +286,15 @@ Each completed point gets its own verified commit.
   Verified: 32 unit tests, TypeScript checks, production/report builds, four
   light/dark browser interaction runs and the offline report. See
   [Dashboard RGL integration](dashboard-rgl-integration.md).
-- Next: point 37 — replace manual resize with RGL, preserving constraints,
-  preview and persisted dimensions.
+- Point 37: implemented. RGL owns the southeast resize handle and live geometry,
+  with edit gating, existing 1–12 cell bounds and collision blocking. Preview does
+  not persist until release; final dimensions pass through the adapter and survive
+  reload without moving neighbours. Removed manual pointer listeners, rounding and
+  the custom resize packing helper. Verified: 32 unit tests, TypeScript checks,
+  production/report builds, four light/dark browser interaction runs covering both
+  motion preferences, minimum/maximum sizes, collisions and persistence, plus the
+  offline report. See [Dashboard RGL integration](dashboard-rgl-integration.md).
+- Next: point 38 — add responsive dashboard layouts for desktop, tablet and mobile.
 
-Points 37–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 38–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.
