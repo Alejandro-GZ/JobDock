@@ -294,7 +294,16 @@ Each completed point gets its own verified commit.
   production/report builds, four light/dark browser interaction runs covering both
   motion preferences, minimum/maximum sizes, collisions and persistence, plus the
   offline report. See [Dashboard RGL integration](dashboard-rgl-integration.md).
-- Next: point 38 — add responsive dashboard layouts for desktop, tablet and mobile.
+- Point 38: implemented. Four container breakpoints generate tablet/mobile views
+  from canonical desktop geometry using RGL compaction. Compact widgets have
+  readable minimum heights, mobile uses one column, and the dashboard scrolls
+  vertically. Breakpoint changes never save geometry; desktop holes are preserved.
+  Independent compact editing is deferred: the canonical editor requires a 1280px
+  viewport and smaller screens show an explanatory notice. The job header wraps
+  on mobile. Verified: 37 unit tests, TypeScript checks, production/report builds,
+  six light/dark browser scenarios and the offline report. See
+  [Dashboard RGL integration](dashboard-rgl-integration.md).
+- Next: point 39 — preserve compatibility with existing saved dashboards.
 
-Points 38–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 39–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

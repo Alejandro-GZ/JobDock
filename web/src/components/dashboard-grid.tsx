@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import GridLayout, { noCompactor, type Layout } from "react-grid-layout";
 import { Maximize2 } from "lucide-react";
-import { dashboardWidgetsToLayout } from "@/lib/dashboard-layout";
+import { dashboardBreakpoint, dashboardColumns, responsiveDashboardLayout } from "@/lib/dashboard-responsive-layout";
 import type { DashboardWidget } from "@/lib/dashboard-widgets";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -23,7 +23,9 @@ export function DashboardGrid({ widgets, editing, direct, reduced, children, onD
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const layout = useMemo(() => dashboardWidgetsToLayout(widgets), [widgets]);
+  const breakpoint = editing ? "desktop" : dashboardBreakpoint(size.width);
+  const compact = breakpoint === "tablet" || breakpoint === "mobile";
+  const layout = useMemo(() => responsiveDashboardLayout(widgets, breakpoint), [widgets, breakpoint]);
   useEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -31,10 +33,10 @@ export function DashboardGrid({ widgets, editing, direct, reduced, children, onD
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  return <div data-dashboard-grid ref={host} className="h-full min-h-0">
-    {size.width > 0 && <GridLayout width={size.width} layout={layout}
+  return <div data-dashboard-grid data-breakpoint={breakpoint} ref={host} className="h-full min-h-0">
+    {size.width > 0 && <GridLayout key={breakpoint} width={size.width} layout={layout}
       className={direct || reduced ? "[&>.react-grid-item]:transition-none!" : undefined}
-      gridConfig={{ cols: 12, rowHeight: Math.max(1, (size.height - 44) / 12), margin: [4, 4], containerPadding: [0, 0] }}
+      gridConfig={{ cols: dashboardColumns[breakpoint], rowHeight: compact ? 56 : Math.max(editing ? 1 : 32, (size.height - 44) / 12), margin: [4, 4], containerPadding: [0, 0] }}
       compactor={compactor} resizeConfig={{ enabled: editing, handles: ["se"], handleComponent: (axis, ref) =>
         <span ref={ref} role="img" aria-label="Drag to resize widget" title="Drag to resize widget"
           style={{ width: 32, height: 32, padding: 8, background: "none" }}

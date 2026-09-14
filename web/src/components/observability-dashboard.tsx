@@ -92,7 +92,15 @@ type Props = {
 const DashboardAppearanceContext = createContext<DashboardAppearance | undefined>(undefined);
 type AppearanceDragState={kind:"dashboard"|"palette"|"color"|"clear";value:string};
 type PaintTarget={widgetID:string;seriesKey?:string};
-export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources, observableSources = [], progress, matrices, distributions = [], markers, initialWidgets = null, dashboardAppearance, onDashboardAppearanceChange, onWidgetsChange, onWidgetsReady, replacement, editMode = false, sourceWarnings = [] }: Props) {
+export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources, observableSources = [], progress, matrices, distributions = [], markers, initialWidgets = null, dashboardAppearance, onDashboardAppearanceChange, onWidgetsChange, onWidgetsReady, replacement, editMode: requestedEditMode = false, sourceWarnings = [] }: Props) {
+    const [wideEditor, setWideEditor] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
+    useEffect(() => {
+        const query = window.matchMedia("(min-width: 1280px)");
+        const update = () => setWideEditor(query.matches);
+        query.addEventListener("change", update);
+        return () => query.removeEventListener("change", update);
+    }, []);
+    const editMode = requestedEditMode && wideEditor;
     const reduced=useMotionPreference(),[resizing,setResizing]=useState(false),[resizePreview,setResizePreview]=useState<DashboardWidget[] | null>(null);
     const [widgets, setWidgets] = useState<DashboardWidget[]>([]), [preview, setPreview] = useState<DashboardWidget[] | null>(null), [dragging, setDragging] = useState(""), [panelOpen, setPanelOpen] = useState(true), [appearancePanelOpen, setAppearancePanelOpen] = useState(true), [selectedWidget, setSelectedWidget] = useState(""), [appearanceDrag,setAppearanceDrag]=useState<AppearanceDragState>(),[paintTarget,setPaintTarget]=useState<PaintTarget>(), initialized = useRef(""), appliedReplacement = useRef(""), hydrating = useRef(false), observedWidgets = useRef(widgets), palette = useRef<DashboardWidget | undefined>(undefined);
     const sourceOptions = useMemo<WidgetSourceOption[]>(() => {
@@ -147,8 +155,9 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
         setWidgets(preview);
     else if (palette.current)
         setWidgets(layoutDashboardWidgets([...widgets, palette.current])); finishDrag(); };
-    return <DashboardAppearanceContext.Provider value={dashboardAppearance}><section aria-label="Metrics dashboard" className="h-full min-h-0">
-    {!ready ? <div className="h-full animate-pulse rounded-md bg-muted/30"/> : <div className="flex h-full min-h-0 overflow-hidden bg-background">
+    return <DashboardAppearanceContext.Provider value={dashboardAppearance}><section aria-label="Metrics dashboard" className="relative flex h-full min-h-0 flex-col">
+    {requestedEditMode&&!wideEditor&&<p role="status" className="mx-2 mb-2 shrink-0 rounded border bg-background p-2 text-xs shadow">Layout editing is available on screens at least 1280px wide. This view adapts automatically.</p>}
+    {!ready ? <div className="h-full animate-pulse rounded-md bg-muted/30"/> : <div className="flex min-h-0 flex-1 overflow-hidden bg-background">
       {editMode && <WidgetPalette open={panelOpen} onToggle={() => setPanelOpen(value => !value)} onDragStart={(event, type) => { const item = createDashboardWidget(type, sources); palette.current = item; setDragging(item.id); event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData("text/jobdock-widget-type", type); }} onDragEnd={finishDrag}/>}
       <div className={cn("relative min-w-0 flex-1 overflow-auto", editMode && "p-2 bg-[linear-gradient(to_right,hsl(var(--border)/.22)_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--border)/.22)_1px,transparent_1px)] bg-[size:8.333%_8.333%]")} style={{background:paintTarget?.widgetID==="dashboard"&&appearanceDrag?appearancePreview(appearanceDrag):paletteByRef(dashboardAppearance?.palette)?.surface?.background}} onDragOver={event => { if (event.dataTransfer.types.includes("text/jobdock-dashboard-palette")) {
             event.preventDefault();

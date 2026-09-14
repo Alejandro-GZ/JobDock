@@ -23,8 +23,40 @@ avoid competing transforms. Transitions are disabled during direct manipulation
 and under reduced motion, with a CSS override for RGL's unlayered styles.
 
 WidgetPalette insertion and deletion still use the existing packing helpers.
-Point 38 introduces responsive layouts, and point 39 covers the broader saved-layout
-compatibility migration. No new persisted schema or mobile layout is introduced.
+Point 39 covers the broader saved-layout compatibility migration. No new persisted
+schema is introduced.
+
+## Generated responsive views (point 38)
+
+Breakpoints use the measured dashboard container width, so the job sidebar and
+available content area are accounted for:
+
+| View | Minimum width | Columns | Placement |
+| --- | ---: | ---: | --- |
+| Large desktop | 1200px | 12 | Canonical saved geometry |
+| Desktop | 720px | 12 | Canonical saved geometry |
+| Tablet | 480px | 6 | Generated widths, at least 3 columns |
+| Mobile | 0px | 1 | Full-width widgets in visual reading order |
+
+Compact layouts are generated deterministically from canonical x/y order. RGL's
+vertical compactor places the derived items without overlaps. A minimum of four
+56px rows keeps compact widgets readable; the dashboard scrolls vertically.
+Desktop viewing retains holes and uses a minimum 32px row height. Large desktop
+shares the desktop grid to avoid changing saved geometry solely for extra width.
+
+Derived layouts are never sent to the save callback. Returning to desktop restores
+the exact canonical geometry. There is no per-breakpoint persistence or independent
+compact layout editor. Layout editing requires a viewport at least 1280px wide to
+leave space for both palettes and the 12-column editor. Smaller screens show the
+generated view and a notice if editing was requested; widening re-enables the
+canonical editor. The editor keeps its existing row sizing and collision policy.
+The job header wraps its controls to avoid horizontal page overflow on mobile.
+
+Validation covers breakpoint boundaries, deterministic generation, bounds,
+non-overlap, original geometry preservation, all four widths in both themes,
+vertical access to the last widget, zero saves during breakpoint changes, compact
+edit gating and return to desktop. Existing drag/resize tests and the offline report
+also run against the responsive integration.
 
 ## RGL resize (point 37)
 

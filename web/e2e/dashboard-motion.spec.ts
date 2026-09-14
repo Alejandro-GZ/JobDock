@@ -103,3 +103,49 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+
+test("Dashboard generates responsive views without saving compact geometry", async ({page}, info)=>{
+  const unexpected=await installFixtures(page), errors:string[]=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  const widgets=Array.from({length:4},(_,i)=>({id:`responsive-${i}`,type:"kpi",grid_columns:12,size:{columns:6,rows:4},position:{x:(i%2)*6,y:Math.floor(i/2)*6},sources:[]}));
+  let writes=0;
+  await page.route("**/api/v1/jobs/job-1/dashboards/dashboard-1",async route=>{
+    if(route.request().method()==="PUT") writes++;
+    await route.fulfill({json:{id:"dashboard-1",name:"Responsive dashboard",schema_version:1,widgets,created_at:now,updated_at:now}});
+  });
+  await page.setViewportSize({width:1600,height:1000});
+  await page.goto("/jobs/job-1");
+  await page.getByRole("tab",{name:"Metrics",exact:true}).click();
+  const grid=page.locator("[data-dashboard-grid]"),tiles=page.locator("[data-widget-id]");
+  await expect(tiles).toHaveCount(4);
+  const canonical=await tiles.evaluateAll(elements=>elements.map(element=>({position:element.getAttribute("data-position"),size:element.getAttribute("data-size")})));
+  for(const [width,breakpoint] of [[1600,"large"],[1100,"desktop"],[768,"tablet"],[390,"mobile"],[1600,"large"]] as const){
+    await page.setViewportSize({width,height:1000});
+    await expect(grid).toHaveAttribute("data-breakpoint",breakpoint);
+    await expect(tiles).toHaveCount(4);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const host=(await grid.boundingBox())!;
+    const bounds=await tiles.evaluateAll(elements=>elements.map(element=>{const rect=element.getBoundingClientRect();return {x:rect.x,y:rect.y,right:rect.right,bottom:rect.bottom,height:rect.height};}));
+    for(const [i,box] of bounds.entries()){
+      expect(box.x).toBeGreaterThanOrEqual(host.x-1);
+      expect(box.right).toBeLessThanOrEqual(host.x+host.width+1);
+      if(breakpoint==="mobile"||breakpoint==="tablet") expect(box.height).toBeGreaterThanOrEqual(220);
+      for(const other of bounds.slice(i+1)) expect(box.right<=other.x+1||other.right<=box.x+1||box.bottom<=other.y+1||other.bottom<=box.y+1).toBe(true);
+    }
+    expect(await tiles.evaluateAll(elements=>elements.map(element=>({position:element.getAttribute("data-position"),size:element.getAttribute("data-size")})))).toEqual(canonical);
+    if(breakpoint==="mobile"){
+      await tiles.last().scrollIntoViewIfNeeded();
+      await expect(tiles.last()).toBeInViewport();
+      await page.getByRole("button",{name:"Edit dashboard",exact:true}).click();
+      await expect(page.getByRole("status").filter({hasText:"Layout editing is available"})).toBeVisible();
+      await expect(page.getByRole("complementary",{name:"Widget library"})).toHaveCount(0);
+      await expect(tiles.locator(".dashboard-drag-handle")).toHaveCount(0);
+      await page.screenshot({path:info.outputPath("responsive-mobile.png"),fullPage:true});
+      await page.getByRole("button",{name:"Done",exact:true}).click();
+    }
+  }
+  expect(writes).toBe(0);
+  expect(unexpected).toEqual([]);
+  expect(errors).toEqual([]);
+});
