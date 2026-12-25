@@ -54,6 +54,6 @@ function HeatmapEvaluation() {
     </div>
   </div>;
 }
-const meta = { title: "Evaluation/HeatmapComparison", component: HeatmapEvaluation, parameters: { widget: true } } satisfies Meta<typeof HeatmapEvaluation>;
+const meta = { title: "Evaluation/HeatmapComparison", component: HeatmapEvaluation, excludeStories: ["evaluationMatrix"], parameters: { widget: true } } satisfies Meta<typeof HeatmapEvaluation>;
 export default meta;
 export const Comparison: StoryObj<typeof meta> = {};

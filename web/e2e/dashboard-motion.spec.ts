@@ -29,14 +29,20 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
       await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, {steps:12});
       await page.mouse.up();
     };
-    await resize(100, 0); // Adjacent widget blocks expansion.
-    await expect(first).toHaveAttribute("data-size", "6x4");
-    const second = page.locator('[data-widget-id="second"]');
+    const second = page.locator('[data-widget-id="second"]'), undo = page.getByRole("button", { name: "Undo", exact: true });
     const moveHandle = second.getByRole("button", { name: "Move KPI / Scorecard widget" });
-    await expect(second.locator("section")).not.toHaveAttribute("draggable", "true");
+    await resize(140, 0); // Growing pushes the neighbour down instead of being blocked.
+    await expect(first).toHaveAttribute("data-size", /^([789]|1[0-2])x4$/);
+    await expect(second).toHaveAttribute("data-position", "6,4");
+    await undo.click();
+    await expect(first).toHaveAttribute("data-size", "6x4");
+    await expect(second).toHaveAttribute("data-position", "6,0");
     await moveHandle.focus();
-    await page.keyboard.press("ArrowLeft");
-    await expect(second).toHaveAttribute("data-position", "6,0"); // Collision is blocked.
+    await page.keyboard.press("ArrowLeft"); // Moving onto a neighbour swaps with it.
+    await expect(second).toHaveAttribute("data-position", "5,0");
+    await page.keyboard.press("Control+z");
+    await expect(second).toHaveAttribute("data-position", "6,0");
+    await expect(first).toHaveAttribute("data-position", "0,0");
     await moveHandle.hover();
     const dragBounds = await moveHandle.boundingBox();
     const grid = await second.boundingBox();
@@ -72,7 +78,6 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await page.mouse.up();
     await expect(first).toHaveAttribute("data-layout-motion", enabled);
     await expect(first).toHaveAttribute("data-size", size!);
-    await expect(second).toHaveAttribute("data-position", persistedPosition!);
     await expect.poll(()=>{const value=saved.widgets.find(widget=>widget.id==="first")!.size;return `${value.columns}x${value.rows}`;}).toBe(size);
     await page.reload();
     await page.getByRole("tab", {name:"Metrics",exact:true}).click();
@@ -88,7 +93,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await expect(first).toHaveAttribute("data-size","12x12");
     await expect.poll(()=>saved.widgets[0].size).toEqual({columns:12,rows:12});
     await resize(-300,-400);
-    const palette = page.getByRole("complementary", { name: "Widget library" }).locator('[draggable="true"]').filter({ has: page.getByText("Bar plot", { exact: true }) });
+    const palette = page.getByRole("complementary", { name: "Widget library" }).getByRole("button", { name: /^Bar plot/ });
     const insertion = await page.evaluateHandle(() => new DataTransfer());
     await palette.dispatchEvent("dragstart", { dataTransfer: insertion });
     await tiles.first().dispatchEvent("dragover", { dataTransfer: insertion });

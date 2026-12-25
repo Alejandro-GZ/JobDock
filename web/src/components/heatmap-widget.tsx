@@ -1,3 +1,4 @@
+import { formatNumber as format } from "@/lib/format-number";
 import {useMemo} from "react";
 import type {DashboardWidgetAppearance} from "@/lib/dashboard-widgets";
 import {useElementSize} from "@/lib/use-element-size";
@@ -19,4 +20,3 @@ function heatColor(value:number,minimum:number,maximum:number,palette:"sequentia
 function hex(value:string){return[1,3,5].map(index=>Number.parseInt(value.slice(index,index+2),16))}
 function interpolate(start:number[],end:number[],ratio:number){return start.map((value,index)=>Math.round(value+(end[index]-value)*ratio))}
 function rgb(values:number[]){return `rgb(${values.join(" ")})`}
-function format(value:number){return new Intl.NumberFormat(undefined,{maximumFractionDigits:3}).format(value)}

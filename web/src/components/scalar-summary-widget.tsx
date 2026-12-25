@@ -1,3 +1,4 @@
+import { formatNumber as compact } from "@/lib/format-number";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { useId } from "react";
 import { cn } from "@/lib/utils";
@@ -12,9 +13,9 @@ export function ScalarSummaryWidget({ widget, source }: {
     const summary = source.summary ?? numericSummary(source.points);
     if (!summary)
         return <section role="status" className="grid size-full place-items-center rounded-md border bg-card px-5 text-center text-sm text-muted-foreground">No scalar observations yet</section>;
-    const aggregation = widget.scalar_aggregation ?? "last", value = scalarValue(summary, aggregation), state = thresholdState(value, widget.warning_value, widget.critical_value, widget.threshold_direction), label = widget.title || source.title, formatted = format(source, value), delta = widget.show_delta && aggregation === "last" && source.points.length > 1 ? value - source.points.at(-2)!.value : undefined;
+    const aggregation = widget.scalar_aggregation ?? "last", value = scalarValue(summary, aggregation), state = thresholdState(value, widget.warning_value, widget.critical_value, widget.threshold_direction), label = widget.title || source.title, formatted = format(source, value), { number, unit } = splitUnit(formatted), delta = widget.show_delta && aggregation === "last" && source.points.length > 1 ? value - source.points.at(-2)!.value : undefined;
     if (widget.type === "kpi")
-        return <section className={cn("relative flex size-full min-h-0 flex-col justify-center overflow-hidden rounded-md border bg-card px-4 py-3", stateBorder(state))} aria-label={`${label}: ${formatted}`}><div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</div><div className="mt-1 truncate font-mono text-[clamp(1.35rem,4vh,2.5rem)] font-semibold leading-none">{formatted}</div><div className="mt-2 flex items-center gap-2 text-[10px] text-muted-foreground"><span className={cn("rounded-full px-1.5 py-0.5 font-medium", stateChip(state))}>{stateLabel(state)}</span><span className="uppercase">{aggregation}</span>{delta != null && <Delta value={delta} format={source.format}/>}</div></section>;
+        return <section className={cn("relative flex size-full min-h-0 flex-col justify-center overflow-hidden rounded-md border bg-card px-4 py-3", stateBorder(state))} aria-label={`${label}: ${formatted}`}><div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</div><div className="mt-1 truncate font-mono text-[clamp(1.35rem,4vh,2.5rem)] font-semibold leading-none">{number}{unit && <span className="ml-1.5 text-sm font-medium text-muted-foreground">{unit}</span>}</div><div className="mt-2 flex items-center gap-2 text-[10px] text-muted-foreground">{state !== "neutral" && <span className={cn("rounded-full px-1.5 py-0.5 font-medium", stateChip(state))}>{stateLabel(state)}</span>}<span className="uppercase">{aggregation}</span>{delta != null && <Delta value={delta} format={source.format}/>}</div></section>;
     const domain = scalarDomain(widget, summary), percent = position(value, domain), target = widget.target_value == null ? undefined : position(widget.target_value, domain), warning = widget.warning_value == null ? undefined : position(widget.warning_value, domain), critical = widget.critical_value == null ? undefined : position(widget.critical_value, domain);
     const direction = widget.threshold_direction ?? "higher_is_worse";
     const color = widget.appearance?.accent_color, gradient = widget.appearance?.gradient;
@@ -119,7 +120,8 @@ function position(value: number, [minimum, maximum]: [
     number
 ]) { return Math.max(0, Math.min(100, (value - minimum) / (maximum - minimum) * 100)); }
 function format(source: NumericWidgetSource, value: number) { const formatted = source.format?.(value) ?? compact(value); return source.format ? formatted : `${formatted}${source.unit && source.unit !== "unitless" ? ` ${source.unit}` : ""}`; }
-function compact(value: number) { return new Intl.NumberFormat(undefined, { maximumFractionDigits: 3, notation: Math.abs(value) >= 10000 ? "compact" : "standard" }).format(value); }
+/** Sets the unit apart so a long one never hides the figure. */
+function splitUnit(value: string) { const index = value.indexOf(" "); return index < 0 ? { number: value, unit: "" } : { number: value.slice(0, index), unit: value.slice(index + 1) }; }
 function stateLabel(state: ScalarState) { return state === "good" ? "On target" : state === "warning" ? "Warning" : state === "critical" ? "Critical" : "No threshold"; }
 function stateBorder(state: ScalarState) { return state === "critical" ? "border-red-500/50" : state === "warning" ? "border-amber-500/50" : state === "good" ? "border-emerald-500/40" : ""; }
 function stateChip(state: ScalarState) { return state === "critical" ? "bg-red-500/10 text-red-600 dark:text-red-400" : state === "warning" ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : state === "good" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted"; }

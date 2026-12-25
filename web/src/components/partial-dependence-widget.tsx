@@ -1,3 +1,4 @@
+import { formatNumber as format } from "@/lib/format-number";
 import {useEffect,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {api} from "@/api";
@@ -18,4 +19,3 @@ export function PartialDependenceWidget({jobID,attemptID,widget}:{jobID:string;a
 }
 
 function extent(values:number[]):[number,number]{const min=Math.min(...values),max=Math.max(...values);if(min!==max)return[min,max];const pad=Math.max(1,Math.abs(min)*.01);return[min-pad,max+pad]}
-function format(value:number){return new Intl.NumberFormat(undefined,{maximumFractionDigits:3,notation:Math.abs(value)>=10000?"compact":"standard"}).format(value)}

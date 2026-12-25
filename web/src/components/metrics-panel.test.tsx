@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { stubResizeObserver } from "@/test/resize-observer";
 import { beforeEach as setupMotion } from "vitest";
 
 import { act } from "react";
@@ -30,6 +31,7 @@ class FakeEventSource {
 const job:Job={id:"job",owner_id:"owner",attempt_id:"attempt",status:"RUNNING",desired_status:"RUNNING",observed_status:"RUNNING",created_at:"2026-08-12T10:00:00Z",started_at:"2026-08-12T10:00:00Z",version:1,spec:{name:"live",image:"alpine",command:[],environment:{},secret_refs:[],resources:{cpu_millis:1000,memory_bytes:1024,gpu:{count:0,min_vram_bytes:0}},labels:{},node_selector:{}}};
 
 setupMotion(() => vi.stubGlobal("matchMedia", () => ({matches:true,addEventListener(){},removeEventListener(){}})));
+stubResizeObserver();
 describe("MetricsPanel live updates",()=>{
   afterEach(()=>{cleanup();vi.unstubAllGlobals()});
   it("merges an SSE delta without requesting history again",async()=>{
@@ -66,7 +68,7 @@ describe("MetricsPanel live updates",()=>{
     const widgets=[{id:"loss",type:"lineplot",size:{columns:6,rows:3},position:{x:0,y:0},sources:[{kind:"metric",name:"loss"}],x_axis:"time"}],saved:Array<{widgets:unknown[];appearance?:unknown}>=[];
     const fetchMock=vi.fn((input:string|URL|Request,init?:RequestInit)=>{const path=String(input),method=init?.method??"GET";let body:unknown;if(path.endsWith("/jobs/job/dashboards"))body=dashboardList();else if(path.includes("/dashboards/dashboard-1")){if(method==="PUT"){const payload=JSON.parse(String(init?.body)) as {widgets:unknown[];appearance?:unknown};saved.push(payload);body={...dashboardPreference(payload.widgets),appearance:payload.appearance}}else body=dashboardPreference(widgets)}else if(path.includes("/metrics/catalog"))body={attempt_id:"attempt",items:[{name:"loss",observed:true}]};else if(path.includes("/metrics?"))body={attempt_id:"attempt",cursor:1,from:"2026-08-12T10:00:00Z",to:"2026-08-12T10:01:00Z",resolution_seconds:0,truncated:false,series:[{name:"loss",points:[{cursor:1,captured_at:"2026-08-12T10:01:00Z",value:1,sample_count:1}],last:1,min:1,max:1,sample_count:1}]};else if(path.includes("/resources?"))body={attempt_id:"attempt",cursor:1,from:"2026-08-12T10:00:00Z",to:"2026-08-12T10:01:00Z",resolution_seconds:5,truncated:false,points:[]};else if(path.includes("/progress?"))body={attempt_id:"attempt",milestones:[],reached:[]};else body={attempt_id:"attempt",items:[]};return Promise.resolve(new Response(JSON.stringify(body),{status:200,headers:{"Content-Type":"application/json"}}))});
     vi.stubGlobal("fetch",fetchMock);vi.stubGlobal("EventSource",FakeEventSource);const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><TooltipProvider><MetricsPanel job={job} editMode/></TooltipProvider></QueryClientProvider>);
-    const user=userEvent.setup();await screen.findByText("metric / loss");await user.click(screen.getByRole("button",{name:"JobDock"}));await waitFor(()=>expect(saved).toHaveLength(1),{timeout:2000});await user.click(screen.getByRole("button",{name:"Midnight"}));await waitFor(()=>expect(saved).toHaveLength(2),{timeout:2000});await user.click(screen.getByRole("button",{name:"Reset dashboard palette"}));await waitFor(()=>expect(saved).toHaveLength(3),{timeout:2000});expect(saved.map(item=>item.widgets.length)).toEqual([1,1,1]);expect(saved.map(item=>(item.widgets[0] as typeof widgets[0]).sources[0])).toEqual([{kind:"metric",name:"loss"},{kind:"metric",name:"loss"},{kind:"metric",name:"loss"}]);expect(saved[2].appearance).toBeNull();
+    const user=userEvent.setup();await user.click(await screen.findByRole("tab",{name:"Theme"}));await user.click(screen.getByRole("button",{name:"JobDock"}));await waitFor(()=>expect(saved).toHaveLength(1),{timeout:2000});await user.click(screen.getByRole("button",{name:"Midnight"}));await waitFor(()=>expect(saved).toHaveLength(2),{timeout:2000});await user.click(screen.getByRole("button",{name:"Reset dashboard palette"}));await waitFor(()=>expect(saved).toHaveLength(3),{timeout:2000});expect(saved.map(item=>item.widgets.length)).toEqual([1,1,1]);expect(saved.map(item=>(item.widgets[0] as typeof widgets[0]).sources[0])).toEqual([{kind:"metric",name:"loss"},{kind:"metric",name:"loss"},{kind:"metric",name:"loss"}]);expect(saved[2].appearance).toBeNull();
   });
 });
 

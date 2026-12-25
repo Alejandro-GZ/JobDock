@@ -1,9 +1,10 @@
+import { formatNumber } from "@/lib/format-number";
 import type { TablePage } from "@/types";
 import { chartAxis, chartColors, jobDockChartTheme, type ChartModel } from "./model";
 
 export type ImportancePoint = { feature: string; value: number; method: string };
 export type RegressionPoint = { x: number; y: number; group: string };
-const importanceFormat = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 3, notation: Math.abs(value) >= 10000 ? "compact" : "standard" }).format(value);
+const importanceFormat = formatNumber;
 const regressionFormat = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(value);
 
 export function importanceChart(table: TablePage | undefined, palette: readonly string[]) {

@@ -75,25 +75,19 @@ describe("tabular observability widgets",()=>{
 
   it("keeps embedding scatter geometry square inside a wide tile",async()=>{
     vi.mocked(api.table).mockResolvedValueOnce({...page,subtype:"projection",items:[{cursor:1,timestamp:"2026-08-24T12:00:00Z",values:{sample_id:"a",x:0,y:0,label:"A"}},{cursor:2,timestamp:"2026-08-24T12:00:01Z",values:{sample_id:"b",x:1,y:1,label:"B"}}]});
-    const bounds=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockReturnValue({width:900,height:240,top:0,left:0,right:900,bottom:240,x:0,y:0,toJSON:()=>({})});
-    vi.stubGlobal("ResizeObserver",class{constructor(private callback:ResizeObserverCallback){}observe(){this.callback([],this as unknown as ResizeObserver)}disconnect(){}unobserve(){}});
     const widget:DashboardWidget={id:"projection",type:"embedding_scatter",size:{columns:12,rows:3},position:{x:0,y:0},sources:[{kind:"table",name:"observations"}]};
     view(<ProjectionScatterWidget jobID="job" attemptID="attempt" widget={widget} onUpdate={()=>{}}/>);
-    const plot=await screen.findByRole("img",{name:"Embedding scatter with 2 points"});
-    await waitFor(()=>expect(plot.getAttribute("width")).toBe("900"));
-    expect(plot.getAttribute("height")).toBe("240");expect(plot.getAttribute("data-plot-size")).toBe("164x164");expect(plot.hasAttribute("preserveAspectRatio")).toBe(false);
-    bounds.mockRestore();vi.unstubAllGlobals();
+    await screen.findByRole("img",{name:"Embedding scatter with 2 points"});
+    // Same expression on both sides keeps it square; the rendered box is measured in e2e/storybook.spec.ts.
+    const style=vi.mocked(EChart).mock.lastCall?.[0].style;expect(style?.width).toBe("min(100cqw, 100cqh)");expect(style?.height).toBe(style?.width);
   });
 
   it("preserves equal axes for prediction scatter in a wide tile",async()=>{
     vi.mocked(api.table).mockResolvedValueOnce({...page,subtype:"regression_diagnostics",columns:[{name:"actual",type:"number",unit:"score"},{name:"prediction",type:"number",unit:"score"}],items:[{cursor:1,timestamp:"2026-08-24T12:00:00Z",values:{actual:0,prediction:.1}},{cursor:2,timestamp:"2026-08-24T12:00:01Z",values:{actual:1,prediction:.9}}]});
-    const bounds=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockReturnValue({width:900,height:240,top:0,left:0,right:900,bottom:240,x:0,y:0,toJSON:()=>({})});
-    vi.stubGlobal("ResizeObserver",class{constructor(private callback:ResizeObserverCallback){}observe(){this.callback([],this as unknown as ResizeObserver)}disconnect(){}unobserve(){}});
     const widget:DashboardWidget={id:"regression",type:"prediction_vs_actual",size:{columns:12,rows:3},position:{x:0,y:0},sources:[{kind:"table",name:"observations"}]};
     view(<RegressionDiagnosticsWidget jobID="job" attemptID="attempt" widget={widget}/>);
-    const plot=await screen.findByRole("img",{name:"Prediction versus actual scatter with 2 points"});
-    await waitFor(()=>expect(plot.getAttribute("width")).toBe("900"));
-    expect(plot.getAttribute("height")).toBe("240");expect(plot.getAttribute("data-plot-size")).toBe("168x168");expect(plot.hasAttribute("preserveAspectRatio")).toBe(false);
-    bounds.mockRestore();vi.unstubAllGlobals();
+    await screen.findByRole("img",{name:"Prediction versus actual scatter with 2 points"});
+    // Same expression on both sides keeps it square; the rendered box is measured in e2e/storybook.spec.ts.
+    const style=vi.mocked(EChart).mock.lastCall?.[0].style;expect(style?.width).toBe("min(100cqw, 100cqh)");expect(style?.height).toBe(style?.width);
   });
 });

@@ -303,7 +303,15 @@ Each completed point gets its own verified commit.
   on mobile. Verified: 37 unit tests, TypeScript checks, production/report builds,
   six light/dark browser scenarios and the offline report. See
   [Dashboard RGL integration](dashboard-rgl-integration.md).
-- Next: point 39 — preserve compatibility with existing saved dashboards.
+- Point 39: implemented. The persisted schema is unchanged and needs no migration.
+  Fixtures of two-, four- and twelve-column dashboards from earlier releases load
+  without losing widgets or sources, and stay stable after being saved again.
+- Dashboard editor pass (outside the numbered plan): push/swap collisions, more
+  resize handles, live widgets while editing, a docked inspector, a searchable widget
+  library, undo/redo, duplicate, temporary time range, shared crosshair, expand and
+  CSV export. Very small values no longer read as 0. See
+  [Dashboard layout engine](dashboard-rgl-integration.md).
+- Next: point 40 — evaluate dnd-kit for the widget palette.
 
-Points 39–61 remain pending. CI execution on GitHub will be confirmed after push;
+Points 40–61 remain pending. CI execution on GitHub will be confirmed after push;
 adding the workflow does not itself constitute a remote CI run.

@@ -1,3 +1,4 @@
+import { formatNumber as compact } from "@/lib/format-number";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { chartRangePoints } from "@/components/time-series-chart";
 import type { PlotSeries } from "@/components/observation-plot";
@@ -23,5 +24,4 @@ export function StarPlot({title,series,range="all",appearance}:{title?:string;se
 
 export function buildStarAxes(series:PlotSeries[],range:TimeRange,appearance?:DashboardWidgetAppearance):Axis[]{const palette=palettes[appearance?.color_scheme??"default"];return series.slice(0,16).map((item,index)=>{const configured=appearance?.series?.[item.id],points=chartRangePoints(item.points,range).map(point=>point.value).filter(Number.isFinite),value=points.at(-1),bounds=starBounds(points,configured),normalized=value==null?undefined:clamp((value-bounds[0])/(bounds[1]-bounds[0]),0,1);return{id:item.id,label:configured?.label||item.title,unit:configured?.unit||item.unit,color:configured?.color||item.color||palette[index%palette.length],value,minimum:bounds[0],maximum:bounds[1],normalized,mode:configured?.normalization??"historical"}})}
 function starBounds(values:number[],appearance?:DashboardSeriesAppearance):[number,number]{if(appearance?.normalization==="manual"&&Number.isFinite(appearance.min)&&Number.isFinite(appearance.max)&&appearance.min!<appearance.max!)return[appearance.min!,appearance.max!];if(appearance?.normalization==="zero_to_one")return[0,1];if(!values.length)return[0,1];const minimum=Math.min(0,...values),maximum=Math.max(0,...values);if(minimum!==maximum)return[minimum,maximum];return minimum===0?[0,1]:[Math.min(0,minimum),Math.max(1,maximum)]}
-function compact(value:number){return new Intl.NumberFormat(undefined,{maximumFractionDigits:3,notation:Math.abs(value)>=10000?"compact":"standard"}).format(value)}
 function clamp(value:number,min:number,max:number){return Math.max(min,Math.min(max,value))}

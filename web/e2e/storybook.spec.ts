@@ -698,7 +698,7 @@ for (const variant of ["default", "reverse-with-units"] as const) {
   test(`Regression ${variant} preserves reference, tooltip, legend and responsive axes`, async ({ page }, info) => {
     await open(page, `widgets-regressiondiagnosticswidget--${variant}`, info.project.name);
     const chart = page.getByRole("img", { name: /^(Residual|Prediction versus actual) scatter/ });
-    const svg = chart.locator("svg"); await expect(svg).toBeVisible();
+    const svg = chart.locator("svg"); await expect(svg).toBeVisible(); if (variant === "default") { const box = (await svg.boundingBox())!; expect(box.width).toBeCloseTo(box.height, 0); }
     const reference = svg.locator('path[stroke-dasharray]'); await expect(reference).toHaveCount(1);
     const symbols = svg.locator('path[transform][fill]:not([fill="none"])');
     const initial = await symbols.count(); expect(initial).toBeGreaterThan(1);

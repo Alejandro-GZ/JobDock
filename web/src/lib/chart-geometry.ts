@@ -1,3 +1,5 @@
+import { formatNumber } from "./format-number";
+
 export type ChartBox={left:number;right:number;top:number;bottom:number;width:number;height:number};
 
 export function linearTicks(domain:readonly[number,number],count=5){
@@ -6,9 +8,7 @@ export function linearTicks(domain:readonly[number,number],count=5){
   return Array.from({length:count},(_,index)=>domain[0]+span*index/(count-1));
 }
 
-export function formatAxisValue(value:number){
-  return new Intl.NumberFormat(undefined,{maximumFractionDigits:3,notation:Math.abs(value)>=10_000?"compact":"standard"}).format(value);
-}
+export const formatAxisValue=formatNumber;
 
 export function axisTitle(label:string|undefined,unit:string|undefined,fallback="Value"){
   const name=label||fallback;

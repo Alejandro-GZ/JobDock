@@ -1,4 +1,35 @@
-# Dashboard internal drag (point 36)
+# Dashboard layout engine
+
+## Current editor
+
+The sections below record how points 36–38 were built. The editor now behaves as
+follows; where they differ, this section wins.
+
+- **Collisions:** dropping or growing a tile over others no longer blocks. A tile
+  dropped on one of a compatible size swaps places with it; otherwise the
+  neighbours move down. `src/lib/dashboard-arrange.ts` computes this from the
+  layout at the start of the gesture, so moving back restores everything.
+  Intentional gaps are kept; **Close gaps** removes them on request.
+- **Resizing:** from the left, right, bottom and both lower corners. Handles exist
+  only while editing. On the move handle, arrows move and Shift+arrows resize.
+- **Live widgets:** real charts stay visible while editing. A transparent
+  `[data-widget-surface]` layer handles selection and drag.
+- **Inspector:** Data, Format and Theme tabs apply each valid change immediately.
+  Temporarily invalid input stays in the form and the canvas keeps the last valid
+  version. Changing the visual type keeps place, title and compatible sources.
+- **Undo/redo:** covers every edit in the session (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z).
+  Ctrl+D duplicates, Delete removes and Escape clears the selection.
+- **Viewing:** the time range bar is temporary and never saved. Charts sharing an
+  axis share the crosshair. Widgets can be expanded, and numeric ones exported to CSV.
+
+### Saved dashboards (point 39)
+
+The persisted schema did not change, so no migration is needed. Two-column and
+four-column layouts are scaled to twelve columns, valid twelve-column layouts load
+exactly in place, and overlapping ones are repacked without losing widgets.
+`src/lib/dashboard-compatibility.test.ts` holds payloads from earlier releases.
+
+## Internal drag (point 36)
 
 `DashboardGrid` now renders production and offline dashboard tiles with React Grid
 Layout 2.2.4. Native `DragEvent`, `dataTransfer` and the custom insertion preview

@@ -1,3 +1,4 @@
+import { formatNumber as compact } from "@/lib/format-number";
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 import { Info, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,5 @@ export function TimeSeriesChart({ title, points, markers = [], color = "var(--pr
   </section>;
 }
 
-function compact(value: number) { return new Intl.NumberFormat(undefined, { maximumFractionDigits: 3, notation: Math.abs(value) >= 10000 ? "compact" : "standard" }).format(value); }
 function shortTime(timestamp: number) { return new Date(timestamp).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
 export function chartRangePoints(points: SeriesPoint[], range: TimeRange) { if (range === "all" || !points.length) return points; const duration = { "1h": 3600e3, "6h": 21600e3, "24h": 86400e3, "7d": 604800e3 }[range]; const cutoff = points[points.length - 1].timestamp - duration; return points.filter(point => point.timestamp >= cutoff); }

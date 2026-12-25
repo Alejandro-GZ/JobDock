@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { stubResizeObserver } from "@/test/resize-observer";
 import { beforeEach as setupMotion } from "vitest";
 
 import { useState } from "react";
@@ -23,6 +24,7 @@ const previous:DashboardWidget[]=[{id:"previous",type:"logs",size:{columns:12,ro
 const applied:DashboardWidget[]=[{id:"loss",type:"lineplot",size:{columns:12,rows:4},position:{x:0,y:0},sources:[{kind:"metric",name:"objective_b"}]}];
 
 setupMotion(() => vi.stubGlobal("matchMedia", () => ({matches:true,addEventListener(){},removeEventListener(){}})));
+stubResizeObserver();
 describe("DashboardTemplatePicker",()=>{
   beforeEach(()=>{
     vi.spyOn(api,"metricCatalog").mockResolvedValue([{name:"objective_b",type:"metric",unit:"loss",declared:true,observed:true}]);

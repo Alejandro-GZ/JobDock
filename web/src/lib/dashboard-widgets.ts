@@ -261,6 +261,26 @@ export function createDashboardWidget(type: DashboardWidgetType, sources: Dashbo
   };
 }
 
+/** Switches the visual while keeping its identity, place, title and compatible data. */
+export function changeDashboardWidgetType(widget: DashboardWidget, type: DashboardWidgetType, sources: DashboardSources): DashboardWidget {
+  if (type === widget.type) return widget;
+  const kinds = compatibleSourceKinds(type), base = createDashboardWidget(type, sources, widget.id), seen = new Set<string>();
+  const kept = widget.sources.flatMap(({ kind, name }) => {
+    const key = `${kind}:${name}`;
+    if (!kinds.includes(kind) || seen.has(key)) return [];
+    seen.add(key);
+    return [{ kind, name }];
+  });
+  let next: DashboardWidgetSource[] = kept.length ? kept : base.sources;
+  if (kept.length && type === "scatterplot") next = [{ ...kept[0], role: "x" }, { ...(kept[1] ?? base.sources.find(item => item.name !== kept[0].name || item.kind !== kept[0].kind) ?? kept[0]), role: "y" }].map(({ kind, name, role }) => ({ kind, name, role: role as DashboardSourceRole }));
+  if (kept.length && type === "starplot") for (const source of base.sources) if (next.length < 3 && !next.some(item => item.kind === source.kind && item.name === source.name)) next.push(source);
+  if (kept.length && singleSourceTypes.has(type)) next = kept.slice(0, 1);
+  const changed: DashboardWidget = { ...base, title: widget.title, size: widget.size, position: widget.position, grid_columns: 12, x_axis: widget.x_axis, time_range: widget.time_range, sources: next, appearance: widget.appearance };
+  // Restoring drops every option the new type does not support.
+  return restoreDashboardWidgets([changed])?.[0] ?? changed;
+}
+const singleSourceTypes = new Set<DashboardWidgetType>(["kpi", "gauge", "heatmap", "correlation_heatmap", "confusion_matrix", "data_grid", "prediction_vs_actual", "residual_plot", "feature_importance", "shap_summary", "partial_dependence", "embedding_scatter", "cluster_scatter", "bubble_chart", "parallel_coordinates", "pie_chart", "donut_chart", "treemap", "waterfall", "progress"]);
+
 export function removeDashboardWidget(widgets: DashboardWidget[], id: string) {
   return layoutDashboardWidgets(widgets.filter(widget => widget.id !== id));
 }

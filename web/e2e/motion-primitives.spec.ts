@@ -26,17 +26,22 @@ for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["
       await page.getByRole("tab", { name: "Metrics", exact: true }).click();
       await page.getByRole("button", { name: "Edit dashboard", exact: true }).click();
       const configure = page.getByRole("button", { name: "Configure widget data", exact: true });
-      await configure.click();
-      await expect(page.getByRole("dialog")).toHaveAccessibleName(/Data ·/);
-      await checkDialog(page, reducedMotion === "reduce");
-      await page.screenshot({ path: info.outputPath("configuration.png"), fullPage: true });
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(configure).toBeFocused();
-      await configure.click();
-      await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(configure).toBeFocused();
+      if (device === "desktop") {
+        // There is room to dock the inspector, so no dialog opens.
+        const widget = page.locator("[data-widget-surface]").first();
+        await widget.click();
+        await configure.first().click();
+        await expect(page.getByRole("complementary", { name: "Widget inspector" }).getByRole("tab", { name: "Data" })).toHaveAttribute("aria-selected", "true");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      } else {
+        await configure.first().click();
+        await expect(page.getByRole("dialog")).toHaveAccessibleName(/Settings ·/);
+        await checkDialog(page, reducedMotion === "reduce");
+        await page.screenshot({ path: info.outputPath("configuration.png"), fullPage: true });
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(configure.first()).toBeFocused();
+      }
       await page.getByRole("button", { name: "Done", exact: true }).click();
       const templates = page.getByRole("button", { name: "Templates", exact: true });
       await templates.click();
