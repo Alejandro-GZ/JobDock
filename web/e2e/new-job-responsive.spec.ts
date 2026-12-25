@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./settled";
 import { installFixtures, job } from "./ui-fixtures";
 
 // Browser zoom shrinks the CSS viewport, so 1280x720 at 125/150/200% is tested at its effective size.
@@ -50,11 +51,11 @@ test("New Job keeps focused fields above the actions in a low viewport", async (
   await expect(page.getByLabel("Job name", { exact: true })).toBeFocused();
   const next = page.getByRole("button", { name: "Continue", exact: true }), bar = page.locator("[data-job-actions]");
   for (let index = 0; index < 20 && !await next.evaluate(element => element === document.activeElement); index++) {
-    const covered = await page.evaluate(() => {
+    const covered = () => page.evaluate(() => {
       const active = document.activeElement!, actions = document.querySelector("[data-job-actions]")!;
       return !actions.contains(active) && active.getBoundingClientRect().bottom > actions.getBoundingClientRect().top + 1 ? active.outerHTML.slice(0, 200) : "";
     });
-    expect(covered, `Tab stop ${index}`).toBe("");
+    await expect.poll(covered, { message: `Tab stop ${index}` }).toBe("");
     await page.keyboard.press("Tab");
   }
   await expect(next).toBeFocused();
@@ -74,4 +75,20 @@ test("New Job keeps focused fields above the actions in a low viewport", async (
   while (!await next.evaluate(element => element === document.activeElement)) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Hardware affinity", { exact: true })).toBeVisible();
+});
+
+test("New Job makes room for new content at once", async ({ page }) => {
+  await installFixtures(page);
+  await page.goto("/jobs/new");
+  await expect(page.getByLabel("Job name", { exact: true })).toBeFocused();
+  await settled(page);
+  // While the form is shorter than its content, the browser cannot scroll the focused field clear of the actions.
+  const missing = await page.getByRole("region", { name: "Execution", exact: true }).evaluate(async panel => {
+    const message = document.createElement("div");
+    message.style.height = "120px";
+    panel.append(message);
+    for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+    return panel.getBoundingClientRect().height - panel.parentElement!.getBoundingClientRect().height;
+  });
+  expect(missing).toBeLessThan(1);
 });
