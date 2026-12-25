@@ -61,6 +61,9 @@ type dockerStats struct {
 	} `json:"memory_stats"`
 }
 
+// ErrNotFound marks answers about a container or image that does not exist.
+var ErrNotFound = errors.New("not found")
+
 type Container struct {
 	ID     string            `json:"Id"`
 	State  string            `json:"State"`
@@ -441,5 +444,9 @@ func apiError(response *http.Response) error {
 	if item.Message == "" {
 		item.Message = strings.TrimSpace(string(data))
 	}
-	return fmt.Errorf("docker API %s: %s", response.Status, item.Message)
+	err := fmt.Errorf("docker API %s: %s", response.Status, item.Message)
+	if response.StatusCode == http.StatusNotFound {
+		return errors.Join(err, ErrNotFound)
+	}
+	return err
 }

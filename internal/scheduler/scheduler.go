@@ -36,13 +36,15 @@ func New(repository *store.Store, box *secretbox.Box) *Scheduler {
 }
 
 func (s *Scheduler) Run(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
+		changed := s.store.Changed(store.SchedulerTopic)
 		_ = s.Schedule(ctx)
 		select {
 		case <-ctx.Done():
 			return
+		case <-changed:
 		case <-ticker.C:
 		}
 	}

@@ -29,7 +29,8 @@ var ErrMetricDescriptorConflict = errors.New("metric descriptor conflicts with t
 var ErrObservableDeclarationConflict = errors.New("observable source declaration conflicts with the existing descriptor")
 
 type Store struct {
-	db *sql.DB
+	db     *sql.DB
+	notify notifier
 }
 
 type Session struct {
@@ -255,6 +256,9 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 func (s *Store) CreateJob(ctx context.Context, job domain.Job) error {
 	spec, _ := json.Marshal(job.Spec)
 	_, err := s.db.ExecContext(ctx, `INSERT INTO jobs(id,owner_id,spec_json,status,desired_status,observed_status,created_at,version) VALUES(?,?,?,?,?,?,?,1)`, job.ID, job.OwnerID, spec, job.Status, job.DesiredStatus, job.ObservedStatus, formatTime(job.CreatedAt))
+	if err == nil {
+		s.changed(SchedulerTopic)
+	}
 	return err
 }
 
@@ -357,10 +361,20 @@ func (s *Store) ReserveJobWithAffinity(ctx context.Context, jobID, nodeID, attem
 	if _, err = tx.ExecContext(ctx, `INSERT INTO job_events(job_id,attempt_id,sequence,type,status,payload_json,created_at) SELECT ?,?,COALESCE(MAX(sequence),0)+1,'assigned','ASSIGNED','{}',? FROM job_events WHERE job_id=?`, jobID, attemptID, now, jobID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.changed(NodeTopic(nodeID))
+	return nil
 }
 
 func (s *Store) UpdateJobStatus(ctx context.Context, jobID string, status domain.JobStatus, exitCode *int, imageDigest, reason string) error {
+	return s.UpdateJobStatusAt(ctx, jobID, status, exitCode, imageDigest, reason, time.Now().UTC())
+}
+
+// UpdateJobStatusAt records a status observed at the given time, which is in the
+// past when the agent could not reach the server.
+func (s *Store) UpdateJobStatusAt(ctx context.Context, jobID string, status domain.JobStatus, exitCode *int, imageDigest, reason string, now time.Time) error {
 	// Agent events can race with reconciliation and other lifecycle requests.
 	// Retry a lost compare-and-swap with fresh state; only report success when
 	// both the job and its current attempt reflect the observed status.
@@ -375,7 +389,6 @@ func (s *Store) UpdateJobStatus(ctx context.Context, jobID string, status domain
 		if !domain.CanTransition(job.Status, status) {
 			return fmt.Errorf("%w: invalid transition %s to %s", ErrConflict, job.Status, status)
 		}
-		now := time.Now().UTC()
 		started, finished := any(nil), any(nil)
 		if status == domain.JobRunning && job.StartedAt == nil {
 			started = formatTime(now)
@@ -409,6 +422,9 @@ func (s *Store) UpdateJobStatus(ctx context.Context, jobID string, status domain
 		if commitErr := tx.Commit(); commitErr != nil {
 			return commitErr
 		}
+		if finished != nil {
+			s.changed(SchedulerTopic) // Its CPU, memory and GPUs are free again.
+		}
 		return nil
 	}
 	return ErrConflict
@@ -439,7 +455,11 @@ func (s *Store) RerunJob(ctx context.Context, jobID string) error {
 	if count, _ := result.RowsAffected(); count != 1 {
 		return ErrConflict
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.changed(SchedulerTopic)
+	return nil
 }
 
 func (s *Store) RequestStop(ctx context.Context, jobID string) error {
@@ -457,6 +477,9 @@ func (s *Store) RequestStop(ctx context.Context, jobID string) error {
 		}
 	default:
 		err = ErrConflict
+	}
+	if err == nil {
+		s.changed(SchedulerTopic, NodeTopic(job.AssignedNodeID))
 	}
 	return err
 }
@@ -539,7 +562,11 @@ func (s *Store) Heartbeat(ctx context.Context, node domain.Node) error {
 	if err = replaceCPUPackages(ctx, tx, node.ID, node.CPUPackages); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.changed(SchedulerTopic)
+	return nil
 }
 
 func (s *Store) ListNodes(ctx context.Context) ([]domain.Node, error) {
@@ -675,6 +702,7 @@ func (s *Store) SetNodeStatus(ctx context.Context, id string, status domain.Node
 	if count == 0 {
 		return ErrNotFound
 	}
+	s.changed(SchedulerTopic)
 	return nil
 }
 
@@ -751,10 +779,20 @@ func (s *Store) MarkStaleNodes(ctx context.Context, offlineBefore, lostBefore ti
 	return nil
 }
 
-func (s *Store) AssignmentForNode(ctx context.Context, nodeID string) (domain.Assignment, error) {
+// AssignmentForNode returns the oldest assignment the node has not accepted yet,
+// skipping the ones it says it is already preparing: one slow image download
+// must not hold back the jobs behind it.
+func (s *Store) AssignmentForNode(ctx context.Context, nodeID string, preparing ...string) (domain.Assignment, error) {
 	var assignment domain.Assignment
 	var specJSON, gpusJSON, created string
-	err := s.db.QueryRowContext(ctx, `SELECT a.id,a.job_id,a.attempt_id,j.spec_json,a.gpu_uuids_json,a.job_token_ciphertext,a.created_at,COALESCE((SELECT MAX(sequence) FROM job_events WHERE job_id=a.job_id),0),a.cpu_package_id,a.cpu_set FROM assignments a JOIN jobs j ON j.id=a.job_id WHERE a.node_id=? AND a.attempt_id=j.attempt_id AND a.accepted_at IS NULL AND j.status IN ('ASSIGNED','PULLING_IMAGE','STARTING') ORDER BY a.created_at LIMIT 1`, nodeID).Scan(&assignment.ID, &assignment.JobID, &assignment.AttemptID, &specJSON, &gpusJSON, &assignment.JobTokenEncrypted, &created, &assignment.EventSequence, &assignment.CPUPackageID, &assignment.CPUSet)
+	skip, arguments := "", []any{nodeID}
+	if len(preparing) > 0 {
+		skip = ` AND a.id NOT IN (?` + strings.Repeat(",?", len(preparing)-1) + `)`
+		for _, id := range preparing {
+			arguments = append(arguments, id)
+		}
+	}
+	err := s.db.QueryRowContext(ctx, `SELECT a.id,a.job_id,a.attempt_id,j.spec_json,a.gpu_uuids_json,a.job_token_ciphertext,a.created_at,COALESCE((SELECT MAX(sequence) FROM job_events WHERE job_id=a.job_id),0),a.cpu_package_id,a.cpu_set FROM assignments a JOIN jobs j ON j.id=a.job_id WHERE a.node_id=? AND a.attempt_id=j.attempt_id AND a.accepted_at IS NULL AND j.status IN ('ASSIGNED','PULLING_IMAGE','STARTING')`+skip+` ORDER BY a.created_at LIMIT 1`, arguments...).Scan(&assignment.ID, &assignment.JobID, &assignment.AttemptID, &specJSON, &gpusJSON, &assignment.JobTokenEncrypted, &created, &assignment.EventSequence, &assignment.CPUPackageID, &assignment.CPUSet)
 	if errors.Is(err, sql.ErrNoRows) {
 		return assignment, ErrNotFound
 	}
@@ -794,6 +832,12 @@ func (s *Store) CreateCheckpointSync(ctx context.Context, sync domain.Checkpoint
 		observed = sync.ObservedAt.UTC().UnixMilli()
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO checkpoint_syncs(id,job_id,attempt_id,requested_at,label,step,observed_at,metadata_json) VALUES(?,?,?,?,?,?,?,?)`, sync.ID, sync.JobID, sync.AttemptID, formatTime(sync.RequestedAt), nullableString(sync.Label), sync.Step, observed, metadata)
+	if err == nil {
+		var nodeID sql.NullString
+		if s.db.QueryRowContext(ctx, `SELECT assigned_node_id FROM jobs WHERE id=?`, sync.JobID).Scan(&nodeID) == nil {
+			s.changed(NodeTopic(nodeID.String))
+		}
+	}
 	return mapConstraint(err)
 }
 
@@ -903,8 +947,24 @@ func (s *Store) AppendEvent(ctx context.Context, event domain.Event) error {
 		return ErrRawTelemetry
 	}
 	payload, _ := json.Marshal(event.Payload)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO job_events(job_id,attempt_id,sequence,type,status,payload_json,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id,sequence) DO NOTHING`, event.JobID, nullable(event.AttemptID), event.Sequence, event.Type, event.Status, payload, formatTime(event.CreatedAt))
-	return err
+	result, err := s.db.ExecContext(ctx, `INSERT INTO job_events(job_id,attempt_id,sequence,type,status,payload_json,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id,sequence) DO NOTHING`, event.JobID, nullable(event.AttemptID), event.Sequence, event.Type, event.Status, payload, formatTime(event.CreatedAt))
+	if err != nil {
+		return err
+	}
+	if count, _ := result.RowsAffected(); count == 1 {
+		return nil
+	}
+	// The number is taken. Either the agent repeats an event whose reply was
+	// lost, or the server recorded one of its own in between; only the second
+	// is news and goes to the end of the timeline.
+	for attempts := 0; attempts < 3; attempts++ {
+		_, err = s.db.ExecContext(ctx, `INSERT INTO job_events(job_id,attempt_id,sequence,type,status,payload_json,created_at) SELECT ?,?,(SELECT MAX(sequence)+1 FROM job_events WHERE job_id=?),?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM job_events WHERE job_id=? AND attempt_id IS ? AND type=? AND sequence>=?)`,
+			event.JobID, nullable(event.AttemptID), event.JobID, event.Type, event.Status, payload, formatTime(event.CreatedAt), event.JobID, nullable(event.AttemptID), event.Type, event.Sequence)
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "unique") {
+			return err
+		}
+	}
+	return ErrConflict
 }
 
 func (s *Store) AppendServerEvent(ctx context.Context, jobID, eventType string, payload map[string]any) error {

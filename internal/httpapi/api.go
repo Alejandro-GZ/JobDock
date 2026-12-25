@@ -1067,9 +1067,14 @@ func (a *API) rotateAgentCredential(w http.ResponseWriter, r *http.Request) {
 }
 func (a *API) nextAssignment(w http.ResponseWriter, r *http.Request) {
 	node := agentNode(r)
+	preparing := r.URL.Query()["preparing"]
+	if len(preparing) > 256 {
+		preparing = preparing[:256]
+	}
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		assignment, err := a.store.AssignmentForNode(r.Context(), node.ID)
+		changed := a.store.Changed(store.NodeTopic(node.ID))
+		assignment, err := a.store.AssignmentForNode(r.Context(), node.ID, preparing...)
 		stops, _ := a.store.StopRequestsForNode(r.Context(), node.ID)
 		checkpoints, _ := a.store.PendingCheckpointSyncsForNode(r.Context(), node.ID)
 		if err == nil {
@@ -1129,7 +1134,8 @@ func (a *API) nextAssignment(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-time.After(500 * time.Millisecond):
+		case <-changed:
+		case <-time.After(min(5*time.Second, max(time.Millisecond, time.Until(deadline)))):
 		}
 	}
 }
@@ -1168,7 +1174,8 @@ func (a *API) agentEvent(w http.ResponseWriter, r *http.Request) {
 		Reason      string           `json:"reason"`
 		Payload     map[string]any   `json:"payload"`
 	}
-	if !decodeJSON(w, r, &body) {
+	// The last event lists every result file, which may be tens of thousands.
+	if !decodeJSONUpTo(w, r, &body, 32<<20) {
 		return
 	}
 	if body.AttemptID == "" || body.AttemptID != job.AttemptID {
@@ -1179,13 +1186,14 @@ func (a *API) agentEvent(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusUnprocessableEntity, "raw_telemetry_rejected", "Raw Docker Stats events are not accepted; upgrade the agent")
 		return
 	}
-	event := domain.Event{JobID: job.ID, AttemptID: body.AttemptID, Sequence: body.Sequence, Type: body.Type, Status: body.Status, Payload: body.Payload, CreatedAt: time.Now().UTC()}
+	observed := reportedAt(r)
+	event := domain.Event{JobID: job.ID, AttemptID: body.AttemptID, Sequence: body.Sequence, Type: body.Type, Status: body.Status, Payload: body.Payload, CreatedAt: observed}
 	if err = a.store.AppendEvent(r.Context(), event); err != nil {
 		writeStoreError(w, err)
 		return
 	}
 	if body.Status != "" {
-		if err = a.store.UpdateJobStatus(r.Context(), job.ID, body.Status, body.ExitCode, body.ImageDigest, body.Reason); err != nil {
+		if err = a.store.UpdateJobStatusAt(r.Context(), job.ID, body.Status, body.ExitCode, body.ImageDigest, body.Reason, observed); err != nil {
 			writeStoreError(w, err)
 			return
 		}
@@ -1201,6 +1209,17 @@ func (a *API) agentEvent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(204)
+}
+
+// reportedAt is when an agent observed what it reports. After an outage that may
+// be hours ago; the agent sends the age because clocks differ between machines.
+func reportedAt(r *http.Request) time.Time {
+	now := time.Now().UTC()
+	age, err := strconv.ParseInt(r.Header.Get("X-JobDock-Report-Age-Ms"), 10, 64)
+	if err != nil || age < 0 || age > (30*24*time.Hour).Milliseconds() {
+		return now
+	}
+	return now.Add(-time.Duration(age) * time.Millisecond)
 }
 
 func (a *API) agentTelemetry(w http.ResponseWriter, r *http.Request) {
@@ -1227,7 +1246,17 @@ func (a *API) agentTelemetry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sample.JobID = job.ID
-	sample.CapturedAt = time.Now().UTC()
+	sample.CapturedAt = reportedAt(r)
+	if job.Status == domain.JobLost && time.Since(sample.CapturedAt) < 30*time.Second {
+		// A fresh measurement proves that the container outlived the outage.
+		status := domain.JobRunning
+		if job.DesiredStatus == domain.JobCancelled {
+			status = domain.JobStopping
+		}
+		if err = a.store.UpdateJobStatus(r.Context(), job.ID, status, nil, "", ""); err == nil {
+			_ = a.store.AppendServerEvent(r.Context(), job.ID, "recovered", map[string]any{})
+		}
+	}
 	if err = a.store.AppendResourceSample(r.Context(), sample); err != nil {
 		writeStoreError(w, err)
 		return
@@ -1684,7 +1713,11 @@ func (a *API) clientAddress(r *http.Request) string {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	return decodeJSONUpTo(w, r, destination, 1<<20)
+}
+
+func decodeJSONUpTo(w http.ResponseWriter, r *http.Request, destination any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {

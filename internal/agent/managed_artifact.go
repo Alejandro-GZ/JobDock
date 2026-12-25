@@ -11,10 +11,21 @@ import (
 	"time"
 )
 
-func (a *Agent) loadManagedArtifact(ctx context.Context, record *runtimeAssignment) (string, string, map[string]any, error) {
+// loadManagedArtifact starts over after a network failure. Errors of Docker or
+// of the archive itself are final.
+func (a *Agent) loadManagedArtifact(ctx context.Context, record *runtimeAssignment) (image, digest string, pull map[string]any, err error) {
+	err = a.retry(ctx, "image", record.JobID, func(ctx context.Context) error {
+		var loadErr error
+		image, digest, pull, loadErr = a.loadManagedArtifactOnce(ctx, record)
+		return loadErr
+	})
+	return image, digest, pull, err
+}
+
+func (a *Agent) loadManagedArtifactOnce(ctx context.Context, record *runtimeAssignment) (string, string, map[string]any, error) {
 	artifact := record.ManagedArtifact
 	if artifact == nil {
-		return "", "", nil, errors.New("managed artifact metadata is absent from the assignment")
+		return "", "", nil, permanentError{errors.New("managed artifact metadata is absent from the assignment")}
 	}
 	defer a.lockManagedImage(artifact.RuntimeImage)()
 	if err := ctx.Err(); err != nil {
@@ -25,33 +36,35 @@ func (a *Agent) loadManagedArtifact(ctx context.Context, record *runtimeAssignme
 		a.log.Info("managed_image_reused", "job_id", record.JobID, "image", artifact.RuntimeImage)
 		return artifact.RuntimeImage, artifact.Digest, managedPull("hit", 0, 0, time.Since(started)), nil
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	guard := newStallGuard(cancel)
+	defer guard.timer.Stop()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, a.config.ServerURL+"/api/v1/agent/assignments/"+record.ID+"/artifact", nil)
 	if err != nil {
 		return "", "", nil, err
 	}
-	request.Header.Set("Authorization", "Bearer "+a.credential)
+	request.Header.Set("Authorization", "Bearer "+a.token())
 	request.Header.Set("X-JobDock-Protocol-Version", "1")
-	artifactClient := *a.http
-	artifactClient.Timeout = 0
-
 	requested := time.Now()
-	response, err := artifactClient.Do(request)
+	response, err := a.transferClient().Do(request)
 	if err != nil {
 		return "", "", nil, err
 	}
 	defer response.Body.Close()
+	guard.source = response.Body
 	if response.StatusCode != http.StatusOK {
 		return "", "", nil, readAPIError(response)
 	}
 	if response.Header.Get("X-JobDock-Content-SHA256") != artifact.SHA256 || response.Header.Get("X-JobDock-OCI-Digest") != artifact.Digest {
-		return "", "", nil, errors.New("managed artifact response does not match the assignment")
+		return "", "", nil, permanentError{errors.New("managed artifact response does not match the assignment")}
 	}
 	// Stream straight into Docker instead of spooling the archive to disk first.
 	// The archive is untrusted until its digest matches, so nothing runs before
 	// the check below and a mismatching image is removed again.
 	hash := sha256.New()
 	counter := &countingWriter{}
-	network := &timedReader{source: response.Body, waited: time.Since(requested)}
+	network := &timedReader{source: guard, waited: time.Since(requested)}
 	body := io.TeeReader(io.LimitReader(network, artifact.Size+1), io.MultiWriter(hash, counter))
 	loadErr := a.docker.Load(ctx, body)
 	if loadErr == nil {
@@ -65,6 +78,9 @@ func (a *Agent) loadManagedArtifact(ctx context.Context, record *runtimeAssignme
 		loadErr = errors.New("managed artifact SHA-256 mismatch")
 	}
 	if loadErr != nil {
+		if guard.failure == nil {
+			loadErr = permanentError{loadErr}
+		}
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if err := a.docker.RemoveImage(cleanupCtx, artifact.RuntimeImage); err != nil {
@@ -74,7 +90,7 @@ func (a *Agent) loadManagedArtifact(ctx context.Context, record *runtimeAssignme
 	}
 	imageID := a.docker.ImageID(ctx, artifact.RuntimeImage)
 	if imageID == "" {
-		return "", "", nil, errors.New("Docker did not load the managed artifact runtime image")
+		return "", "", nil, permanentError{errors.New("Docker did not load the managed artifact runtime image")}
 	}
 	a.rememberManagedImage(*artifact, imageID)
 	elapsed := time.Since(started)

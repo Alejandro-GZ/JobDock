@@ -823,6 +823,9 @@ paths:
     get:
       security: [{bearerToken: []}]
       operationId: nextAssignment
+      description: Waits up to 20 seconds and answers as soon as there is an order for this node.
+      parameters:
+        - {name: preparing, in: query, description: Assignments the agent is already preparing and does not need again, schema: {type: array, maxItems: 256, items: {type: string, format: uuid}}}
       responses:
         '200':
           description: Assignment, cooperative stop requests, and pending checkpoint syncs
@@ -880,7 +883,7 @@ paths:
     post:
       security: [{bearerToken: []}]
       operationId: reportJobEvent
-      parameters: [{$ref: '#/components/parameters/JobID'}]
+      parameters: [{$ref: '#/components/parameters/JobID'}, {$ref: '#/components/parameters/ReportAge'}]
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/AgentJobEvent'}}}
@@ -889,7 +892,7 @@ paths:
     post:
       security: [{bearerToken: []}]
       operationId: reportResourceTelemetry
-      parameters: [{$ref: '#/components/parameters/JobID'}]
+      parameters: [{$ref: '#/components/parameters/JobID'}, {$ref: '#/components/parameters/ReportAge'}]
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/ResourceSample'}}}
@@ -1070,6 +1073,7 @@ components:
     IdempotencyKey: {name: Idempotency-Key, in: header, required: false, schema: {type: string, minLength: 16, maxLength: 128}}
     LogStream: {name: stream, in: path, required: true, schema: {type: string, enum: [stdout, stderr]}}
     AgentLogStream: {name: stream, in: path, required: true, schema: {type: string, enum: [stdout, stderr, .order]}}
+    ReportAge: {name: X-JobDock-Report-Age-Ms, in: header, description: Milliseconds since the reported event happened; sent when delivery was delayed, schema: {type: integer, minimum: 0}}
     UploadOffset: {name: offset, in: query, required: true, schema: {type: integer, format: int64, minimum: 0}}
     AttemptIDQuery: {name: attempt_id, in: query, description: Defaults to the current attempt, schema: {type: string, format: uuid}}
     SeriesFrom: {name: from, in: query, description: Inclusive RFC3339 start, schema: {type: string, format: date-time}}

@@ -38,7 +38,9 @@ publish a rolling ten-second GPU-busy average alongside the compatible
 instantaneous reading. The window remains agent-local; only its latest summary
 is persisted with node inventory.
 
-`LOST` means that execution is unknown, not failed. JobDock never starts another attempt automatically. If the original agent returns, Docker labels and the local assignment journal allow it to report the real state.
+`LOST` means that execution is unknown, not failed. JobDock never starts another attempt automatically. If the original agent returns, Docker labels and the local assignment journal allow it to report the real state. A fresh resource sample from a job that was `LOST` returns it to `RUNNING`.
+
+An agent that restarts takes its running containers over again. A server outage or upgrade does not affect running jobs: their events, logs, results and up to one hour of resource samples wait on the node (see [ADR 0003](adr/0003-http-long-poll.md)).
 
 An explicit rerun moves a terminal job back to `QUEUED` without changing its
 specification or immutable inputs. The scheduler allocates the next attempt

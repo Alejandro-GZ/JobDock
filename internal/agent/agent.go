@@ -42,6 +42,7 @@ type Agent struct {
 	nodeID              string
 	credentialRotatedAt time.Time
 	mu                  sync.Mutex
+	root                context.Context
 	running             map[string]*runtimeAssignment
 	gpu                 GPUDiscoverer
 	gpuTelemetry        *gpuTelemetryBuffer
@@ -53,16 +54,21 @@ type Agent struct {
 
 type runtimeAssignment struct {
 	domain.Assignment
-	ContainerID    string             `json:"container_id"`
-	Sequence       int64              `json:"sequence"`
-	StdoutOffset   int64              `json:"stdout_offset"`
-	StderrOffset   int64              `json:"stderr_offset"`
-	LogOrderOffset int64              `json:"log_order_offset"`
-	LogSequence    int64              `json:"log_sequence"`
-	Completed      bool               `json:"completed"`
-	StopRequested  bool               `json:"stop_requested"`
-	mu             sync.Mutex         `json:"-"`
-	eventMu        sync.Mutex         `json:"-"`
+	ContainerID    string         `json:"container_id"`
+	Sequence       int64          `json:"sequence"`
+	StdoutOffset   int64          `json:"stdout_offset"`
+	StderrOffset   int64          `json:"stderr_offset"`
+	LogOrderOffset int64          `json:"log_order_offset"`
+	Completed      bool           `json:"completed"`
+	StopRequested  bool           `json:"stop_requested"`
+	Accepted       bool           `json:"accepted"`
+	Pending        []pendingEvent `json:"pending_events,omitempty"`
+	mu             sync.Mutex     `json:"-"`
+	saveMu         sync.Mutex     `json:"-"`
+	eventMu        sync.Mutex     `json:"-"`
+	abandoned      bool
+	finishing      bool
+	stopping       bool
 	checkpointMu   sync.Mutex         `json:"-"`
 	cancel         context.CancelFunc `json:"-"`
 }
@@ -110,6 +116,7 @@ func NewWithGPUDiscoverer(cfg config.Agent, logger *slog.Logger, gpu GPUDiscover
 }
 
 func (a *Agent) Run(ctx context.Context) error {
+	a.root = ctx
 	if err := os.MkdirAll(a.config.StateDir, 0o700); err != nil {
 		return err
 	}
@@ -136,7 +143,7 @@ func (a *Agent) pollAssignments(ctx context.Context) error {
 	for ctx.Err() == nil {
 		started := time.Now()
 		var response pollResponse
-		if err := a.apiJSON(ctx, "GET", "/api/v1/agent/assignments/next", nil, &response); err != nil {
+		if err := a.apiJSON(ctx, "GET", "/api/v1/agent/assignments/next"+a.preparing(), nil, &response); err != nil {
 			a.log.Warn("assignment_poll_failed", "error", err)
 			select {
 			case <-ctx.Done():
@@ -144,6 +151,12 @@ func (a *Agent) pollAssignments(ctx context.Context) error {
 			case <-time.After(3 * time.Second):
 				continue
 			}
+		}
+		pause := minimumEmptyPollInterval
+		if len(response.StopJobIDs) > 0 && response.Assignment == nil {
+			// The server repeats a stop until the container is gone, which may
+			// take its whole grace period.
+			pause = time.Second
 		}
 		for _, jobID := range response.StopJobIDs {
 			a.stop(ctx, jobID)
@@ -154,7 +167,7 @@ func (a *Agent) pollAssignments(ctx context.Context) error {
 		if response.Assignment != nil {
 			a.startAssignment(ctx, *response.Assignment)
 		}
-		remaining := minimumEmptyPollInterval - time.Since(started)
+		remaining := pause - time.Since(started)
 		if remaining > 0 {
 			timer := time.NewTimer(remaining)
 			select {
@@ -340,9 +353,34 @@ func (a *Agent) rotateCredential(ctx context.Context) error {
 	if err := a.saveCredentialState(response); err != nil {
 		return err
 	}
+	a.mu.Lock()
 	a.credential = response.Credential
 	a.credentialRotatedAt = response.RotatedAt
+	a.mu.Unlock()
 	return nil
+}
+
+func (a *Agent) token() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.credential
+}
+
+// preparing tells the server which assignments are already in hand, so that a
+// long image download does not hold back the next job.
+func (a *Agent) preparing() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	query := url.Values{}
+	for _, record := range a.running {
+		if record.ID != "" && len(query["preparing"]) < 100 {
+			query.Add("preparing", record.ID)
+		}
+	}
+	if len(query) == 0 {
+		return ""
+	}
+	return "?" + query.Encode()
 }
 func (a *Agent) saveCredential() error {
 	return a.saveCredentialState(credentialState{NodeID: a.nodeID, Credential: a.credential, RotatedAt: a.credentialRotatedAt})
@@ -366,9 +404,18 @@ func (a *Agent) startAssignment(ctx context.Context, assignment domain.Assignmen
 		a.removeRunning(assignment.JobID)
 		return
 	}
+	a.launch(ctx, record)
+}
+
+func (a *Agent) launch(ctx context.Context, record *runtimeAssignment) {
 	executionCtx, cancel := context.WithCancel(ctx)
+	record.mu.Lock()
 	record.cancel = cancel
-	go a.execute(executionCtx, record)
+	record.mu.Unlock()
+	go func() {
+		defer cancel()
+		a.execute(executionCtx, record)
+	}()
 }
 
 func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
@@ -383,7 +430,8 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 	}
 	inputsCleaned := false
 	defer func() {
-		if !inputsCleaned {
+		// A container outlives its agent and still needs its inputs.
+		if !inputsCleaned && a.lifetime().Err() == nil {
 			if err := removeMaterializedInputs(inputDir); err != nil {
 				a.log.Warn("input_cleanup_failed", "error", err, "job_id", record.JobID)
 			}
@@ -434,19 +482,10 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 	}
 	if record.ContainerID == "" {
 		if err := a.materializeInputs(ctx, record.JobID, record.Spec.Inputs, inputDir); err != nil {
-			if a.stopRequested(record) {
-				a.completePreStartCancellation(record)
-				return
-			}
 			a.fail(record, "input_materialization_failed", err)
 			return
 		}
-		if !a.sendEvent(record, "image_pull_started", domain.JobPullingImage, nil, "", "", nil) {
-			if a.stopRequested(record) {
-				a.completePreStartCancellation(record)
-			}
-			return
-		}
+		a.report(record, agentEvent{Type: "image_pull_started", Status: domain.JobPullingImage})
 		runtimeImage := record.Spec.Image
 		digest := ""
 		var pull map[string]any
@@ -463,51 +502,38 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 			}
 		}
 		if err != nil {
-			if a.stopRequested(record) {
-				a.completePreStartCancellation(record)
-				return
-			}
 			a.fail(record, "image_pull_failed", err)
 			return
 		}
-		if a.stopRequested(record) {
-			a.completePreStartCancellation(record)
-			return
-		}
-		if !a.sendEvent(record, "image_pull_finished", domain.JobStarting, nil, "", digest, map[string]any{"image_pull": pull}) {
-			if a.stopRequested(record) {
-				a.completePreStartCancellation(record)
-			}
-			return
-		}
+		a.report(record, agentEvent{Type: "image_pull_finished", Status: domain.JobStarting, ImageDigest: digest, Payload: map[string]any{"image_pull": pull}})
 		if a.stopRequested(record) {
 			a.completePreStartCancellation(record)
 			return
 		}
 		containerID, err := a.docker.Create(ctx, dockerengine.CreateOptions{Name: "jobdock-" + strings.ReplaceAll(record.JobID, "-", "")[:12], JobID: record.JobID, AttemptID: record.AttemptID, Image: runtimeImage, Command: record.Spec.Command, WorkingDirectory: record.Spec.WorkingDirectory, Environment: environment, Binds: binds, CPUMillis: record.Spec.Resources.CPUMillis, CPUSet: record.CPUSet, MemoryBytes: record.Spec.Resources.MemoryBytes, GPUUUIDs: record.GPUUUIDs})
 		if err != nil {
-			if a.stopRequested(record) {
-				a.completePreStartCancellation(record)
-				return
-			}
 			a.fail(record, "container_create_failed", err)
 			return
 		}
 		record.mu.Lock()
 		record.ContainerID = containerID
-		stopRequested := record.StopRequested
 		record.mu.Unlock()
 		if err = a.save(record); err != nil {
 			a.fail(record, "assignment_persist_failed", err)
 			return
 		}
-		if stopRequested {
-			_ = a.docker.Remove(context.Background(), containerID)
-			a.completePreStartCancellation(record)
+		if err = a.retry(ctx, "accept", record.JobID, func(ctx context.Context) error {
+			return a.apiJSON(ctx, "POST", "/api/v1/agent/assignments/"+record.ID+"/accept", map[string]string{"container_id": containerID}, nil)
+		}); err != nil {
+			a.fail(record, "assignment_accept_failed", err)
 			return
 		}
-		if err = a.apiJSON(ctx, "POST", "/api/v1/agent/assignments/"+record.ID+"/accept", map[string]string{"container_id": containerID}, nil); err != nil {
-			a.fail(record, "assignment_accept_failed", err)
+		record.mu.Lock()
+		record.Accepted = true
+		record.mu.Unlock()
+		_ = a.save(record)
+		if a.stopRequested(record) {
+			a.completePreStartCancellation(record)
 			return
 		}
 		if err = a.docker.Start(ctx, containerID); err != nil {
@@ -515,27 +541,33 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 			return
 		}
 	}
-	if !a.sendEvent(record, "container_started", domain.JobRunning, nil, "", "", nil) {
-		return
-	}
-	logDone := make(chan struct{})
-	go func() { defer close(logDone); a.streamLogs(ctx, record, logsDir) }()
+	a.report(record, agentEvent{Type: "container_started", Status: domain.JobRunning})
+	exited, captured, uploaded := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() { defer close(captured); a.captureLogs(ctx, record, logsDir, exited) }()
+	go func() { defer close(uploaded); a.uploadLogs(ctx, record, logsDir, captured) }()
 	telemetryCtx, stopTelemetry := context.WithCancel(ctx)
 	statsDone := make(chan struct{})
-	go func() { defer close(statsDone); a.telemetry(telemetryCtx, record) }()
-	exitCode, waitErr := a.docker.Wait(ctx, record.ContainerID)
+	samples := &sampleQueue{}
+	go func() { defer close(statsDone); a.telemetry(telemetryCtx, record, samples) }()
+	exitCode, waitErr := a.waitContainer(ctx, record.ContainerID)
+	close(exited)
 	stopTelemetry()
 	<-statsDone
-	<-logDone
+	<-uploaded
 	if waitErr != nil {
 		a.fail(record, "container_wait_failed", waitErr)
 		return
 	}
 	outputs, outputErr := a.uploadOutputs(ctx, record, outputDir)
+	if ctx.Err() != nil {
+		a.fail(record, "output_upload_interrupted", ctx.Err())
+		return
+	}
 	if outputErr != nil {
 		a.log.Warn("output_upload_incomplete", "error", outputErr, "job_id", record.JobID)
-		_ = a.sendEvent(record, "output_upload_warning", "", nil, outputErr.Error(), "", map[string]any{})
+		a.report(record, agentEvent{Type: "output_upload_warning", Reason: outputErr.Error(), Payload: map[string]any{"error": outputErr.Error()}})
 	}
+	_ = a.sendSamples(ctx, record, samples)
 	// A terminal event is the externally visible completion boundary. Remove the
 	// immutable materialization before publishing it so a completed attempt never
 	// leaves readable input data in the agent workspace, even if the agent exits
@@ -560,126 +592,37 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 		eventType = "failed"
 		reason = fmt.Sprintf("container exited with code %d", exitCode)
 	}
-	_ = a.sendEvent(record, eventType, status, &exitCode, reason, "", map[string]any{"outputs": outputs})
-	record.Completed = true
-	_ = a.save(record)
-	_ = a.docker.Remove(context.Background(), record.ContainerID)
-	a.removeRunning(record.JobID)
+	a.finish(record, agentEvent{Type: eventType, Status: status, ExitCode: &exitCode, Reason: reason, Payload: map[string]any{"outputs": outputs}})
 }
 
-func (a *Agent) streamLogs(ctx context.Context, record *runtimeAssignment, logsDir string) {
-	stdoutRedactor, stderrRedactor := newRedactor(record.Secrets), newRedactor(record.Secrets)
-	files := map[string]*os.File{}
-	for _, stream := range []string{"stdout", "stderr", ".order"} {
-		file, err := os.OpenFile(filepath.Join(logsDir, stream+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if err != nil {
-			return
-		}
-		files[stream] = file
-		defer file.Close()
-	}
-	_ = a.docker.Logs(ctx, record.ContainerID, func(stream string, payload []byte) error {
-		redactor := stdoutRedactor
-		if stream == "stderr" {
-			redactor = stderrRedactor
-		}
-		safe := redactor.Push(payload)
-		if len(safe) == 0 {
-			return nil
-		}
-		return a.appendOrderedLog(ctx, record, files[stream], files[".order"], stream, safe, logsDir)
-	})
-	for _, item := range []struct {
-		stream   string
-		redactor *streamRedactor
-	}{{"stdout", stdoutRedactor}, {"stderr", stderrRedactor}} {
-		stream, redactor := item.stream, item.redactor
-		if tail := redactor.Flush(); len(tail) > 0 {
-			_ = a.appendOrderedLog(ctx, record, files[stream], files[".order"], stream, tail, logsDir)
-		}
-		_ = a.syncLog(ctx, record, stream, filepath.Join(logsDir, stream+".log"))
-	}
-}
-
-func (a *Agent) appendOrderedLog(ctx context.Context, record *runtimeAssignment, streamFile, orderFile *os.File, stream string, data []byte, logsDir string) error {
-	info, err := streamFile.Stat()
-	if err != nil {
-		return err
-	}
-	start := info.Size()
-	if _, err = streamFile.Write(data); err != nil {
-		return err
-	}
-	record.mu.Lock()
-	record.LogSequence++
-	order := logOrderRecord{Sequence: record.LogSequence, Stream: stream, StartOffset: start, NextOffset: start + int64(len(data))}
-	record.mu.Unlock()
-	encoded, err := json.Marshal(order)
-	if err != nil {
-		return err
-	}
-	encoded = append(encoded, '\n')
-	if _, err = orderFile.Write(encoded); err != nil {
-		return err
-	}
-	// Persist both pieces locally before either upload. If connectivity fails,
-	// the next frame resumes the stream first and then publishes every pending
-	// order record, so no emitted frame disappears from the combined timeline.
-	if err = a.syncLog(ctx, record, stream, filepath.Join(logsDir, stream+".log")); err != nil {
-		return err
-	}
-	return a.syncLog(ctx, record, ".order", filepath.Join(logsDir, ".order.log"))
-}
-
-func (a *Agent) syncLog(ctx context.Context, record *runtimeAssignment, stream, path string) error {
-	record.mu.Lock()
-	offset := record.StdoutOffset
-	if stream == "stderr" {
-		offset = record.StderrOffset
-	} else if stream == ".order" {
-		offset = record.LogOrderOffset
-	}
-	record.mu.Unlock()
-	file, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	if _, err = file.Seek(offset, io.SeekStart); err != nil {
-		return err
-	}
-	buffer := make([]byte, 256<<10)
+// waitContainer returns the exit code. Restarting Docker drops the connection
+// but says nothing about the container, so ask again for a while.
+func (a *Agent) waitContainer(ctx context.Context, containerID string) (int, error) {
+	deadline := time.Now().Add(10 * time.Minute)
 	for {
-		count, readErr := file.Read(buffer)
-		if count > 0 {
-			next, uploadErr := a.uploadBinary(ctx, "PUT", fmt.Sprintf("/api/v1/agent/jobs/%s/logs/%s?attempt_id=%s&offset=%d", record.JobID, stream, url.QueryEscape(record.AttemptID), offset), bytes.NewReader(buffer[:count]))
-			if uploadErr != nil {
-				return uploadErr
-			}
-			offset = next
-			record.mu.Lock()
-			if stream == "stdout" {
-				record.StdoutOffset = offset
-			} else if stream == "stderr" {
-				record.StderrOffset = offset
-			} else {
-				record.LogOrderOffset = offset
-			}
-			record.mu.Unlock()
-			_ = a.save(record)
+		started := time.Now()
+		exitCode, err := a.docker.Wait(ctx, containerID)
+		if err == nil || exitCode >= 0 || ctx.Err() != nil || errors.Is(err, dockerengine.ErrNotFound) {
+			return exitCode, err
 		}
-		if errors.Is(readErr, io.EOF) {
-			return nil
+		if time.Since(started) > time.Minute {
+			deadline = time.Now().Add(10 * time.Minute)
 		}
-		if readErr != nil {
-			return readErr
+		if time.Now().After(deadline) {
+			return exitCode, err
+		}
+		select {
+		case <-ctx.Done():
+			return exitCode, ctx.Err()
+		case <-time.After(2 * time.Second):
 		}
 	}
 }
 
-func (a *Agent) telemetry(ctx context.Context, record *runtimeAssignment) {
+func (a *Agent) telemetry(ctx context.Context, record *runtimeAssignment, samples *sampleQueue) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	delayed := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -693,7 +636,7 @@ func (a *Agent) telemetry(ctx context.Context, record *runtimeAssignment) {
 				a.log.Warn("resource_sample_failed", "error", err, "job_id", record.JobID)
 				continue
 			}
-			sample := domain.ResourceSample{AttemptID: record.AttemptID, CPUMillis: stats.CPUMillis, MemoryBytes: stats.MemoryBytes}
+			sample := domain.ResourceSample{AttemptID: record.AttemptID, CapturedAt: time.Now().UTC(), CPUMillis: stats.CPUMillis, MemoryBytes: stats.MemoryBytes}
 			if len(record.GPUUUIDs) > 0 {
 				usage, sampleErr := a.gpu.Sample(ctx, record.GPUUUIDs)
 				if sampleErr != nil {
@@ -703,66 +646,88 @@ func (a *Agent) telemetry(ctx context.Context, record *runtimeAssignment) {
 					sample.GPUMemoryBytes = &usage.MemoryBytes
 				}
 			}
-			uploadCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			err = a.apiJSON(uploadCtx, "POST", "/api/v1/agent/jobs/"+record.JobID+"/telemetry", sample, nil)
-			cancel()
-			if err != nil {
-				a.log.Warn("resource_sample_upload_failed", "error", err, "job_id", record.JobID)
+			samples.add(sample)
+			err = a.sendSamples(ctx, record, samples)
+			if err != nil && !delayed && ctx.Err() == nil {
+				a.log.Warn("resource_samples_delayed", "error", err, "job_id", record.JobID)
 			}
+			delayed = err != nil
 		}
 	}
 }
 
+// uploadOutputs sends every result file. A file that cannot be stored does not
+// keep the others from being saved.
 func (a *Agent) uploadOutputs(ctx context.Context, record *runtimeAssignment, root string) ([]domain.OutputFile, error) {
 	outputs := make([]domain.OutputFile, 0)
+	var failures []error
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return nil
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		relative, err := filepath.Rel(root, path)
+		if err == nil {
+			err = walkErr
+		}
 		if err != nil {
-			return err
+			failures = append(failures, fmt.Errorf("%s: %w", filepath.ToSlash(relative), err))
+			if entry != nil && entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
-		file, err := os.Open(path)
+		if entry.IsDir() || !entry.Type().IsRegular() {
+			return nil
+		}
+		output, err := a.uploadOutput(ctx, record, path, relative)
 		if err != nil {
-			return err
+			failures = append(failures, fmt.Errorf("%s: %w", filepath.ToSlash(relative), err))
+			return nil
 		}
-		defer file.Close()
-		offset := int64(0)
-		hash := sha256.New()
-		buffer := make([]byte, 1<<20)
-		for {
-			count, readErr := file.Read(buffer)
-			if count > 0 {
-				_, _ = hash.Write(buffer[:count])
-				endpoint := "/api/v1/agent/jobs/" + record.JobID + "/outputs/" + strings.ReplaceAll(url.PathEscape(filepath.ToSlash(relative)), "%2F", "/") + "?attempt_id=" + url.QueryEscape(record.AttemptID) + "&offset=" + strconv.FormatInt(offset, 10)
-				next, uploadErr := a.uploadBinary(ctx, "PUT", endpoint, bytes.NewReader(buffer[:count]))
-				if uploadErr != nil {
-					return uploadErr
-				}
-				offset = next
-			}
-			if errors.Is(readErr, io.EOF) {
-				break
-			}
-			if readErr != nil {
-				return readErr
-			}
-		}
-		outputs = append(outputs, domain.OutputFile{Path: filepath.ToSlash(relative), Size: info.Size(), SHA256: hex.EncodeToString(hash.Sum(nil))})
+		outputs = append(outputs, output)
 		return nil
 	})
-	return outputs, err
+	if err != nil {
+		failures = append(failures, err)
+	}
+	if extra := len(failures) - 10; extra > 0 {
+		failures = append(failures[:10], fmt.Errorf("and %d more files", extra))
+	}
+	return outputs, errors.Join(failures...)
+}
+
+func (a *Agent) uploadOutput(ctx context.Context, record *runtimeAssignment, path, relative string) (domain.OutputFile, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return domain.OutputFile{}, err
+	}
+	defer file.Close()
+	endpoint := "/api/v1/agent/jobs/" + record.JobID + "/outputs/" + escapePath(relative) + "?attempt_id=" + url.QueryEscape(record.AttemptID) + "&"
+	hash := sha256.New()
+	buffer := make([]byte, 1<<20)
+	size, stored := int64(0), int64(0)
+	for {
+		count, readErr := io.ReadFull(file, buffer)
+		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+			return domain.OutputFile{}, readErr
+		}
+		_, _ = hash.Write(buffer[:count])
+		end := size + int64(count)
+		// Parts stored before an interruption are read again only for the digest.
+		if stored < end || end == 0 {
+			if stored, err = a.uploadFrom(ctx, record.JobID, endpoint, stored, buffer[stored-size:count]); err != nil {
+				return domain.OutputFile{}, err
+			}
+		}
+		size = end
+		if readErr != nil {
+			break
+		}
+	}
+	if stored != size {
+		return domain.OutputFile{}, fmt.Errorf("the server holds %d bytes of a %d byte file", stored, size)
+	}
+	return domain.OutputFile{Path: filepath.ToSlash(relative), Size: size, SHA256: hex.EncodeToString(hash.Sum(nil))}, nil
 }
 
 func (a *Agent) startCheckpointSync(ctx context.Context, item domain.CheckpointSync) {
@@ -900,22 +865,38 @@ func (a *Agent) stop(ctx context.Context, jobID string) {
 		record.mu.Unlock()
 		return
 	}
+	if record.stopping || record.finishing {
+		record.mu.Unlock()
+		return
+	}
 	record.StopRequested = true
+	record.stopping = true
 	containerID := record.ContainerID
 	cancel := record.cancel
 	record.mu.Unlock()
+	stopped := func() { record.mu.Lock(); record.stopping = false; record.mu.Unlock() }
 	_ = a.save(record)
 	if containerID == "" {
+		defer stopped()
 		if cancel != nil {
 			cancel()
 			return
 		}
-		a.completePreStartCancellation(record)
+		done := make(chan struct{})
+		go func() { defer close(done); a.completePreStartCancellation(record) }()
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second): // It goes on in the background.
+		}
 		return
 	}
-	if err := a.docker.Stop(ctx, containerID, 30); err != nil {
-		a.log.Warn("container_stop_failed", "error", err, "job_id", jobID)
-	}
+	// The grace period of one job must not delay orders for the others.
+	go func() {
+		defer stopped()
+		if err := a.docker.Stop(ctx, containerID, 30); err != nil {
+			a.log.Warn("container_stop_failed", "error", err, "job_id", jobID)
+		}
+	}()
 }
 
 func (a *Agent) loadAssignment(jobID string) *runtimeAssignment {
@@ -941,20 +922,9 @@ func (a *Agent) stopRequested(record *runtimeAssignment) bool {
 
 func (a *Agent) completePreStartCancellation(record *runtimeAssignment) {
 	record.mu.Lock()
-	if record.Completed {
-		record.mu.Unlock()
-		return
-	}
 	record.StopRequested = true
 	record.mu.Unlock()
-	if !a.sendEvent(record, "cancelled", domain.JobCancelled, nil, "job was stopped before the container started", "", map[string]any{"outputs": []domain.OutputFile{}}) {
-		return
-	}
-	record.mu.Lock()
-	record.Completed = true
-	record.mu.Unlock()
-	_ = a.save(record)
-	a.removeRunning(record.JobID)
+	a.finish(record, agentEvent{Type: "cancelled", Status: domain.JobCancelled, Reason: "job was stopped before the container started", Payload: map[string]any{"outputs": []domain.OutputFile{}}})
 }
 
 func (a *Agent) reconcile(ctx context.Context) error {
@@ -965,7 +935,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	containers, _ := a.docker.ManagedContainers(ctx)
+	containers, containersErr := a.docker.ManagedContainers(ctx)
 	byJob := map[string]dockerengine.Container{}
 	for _, container := range containers {
 		byJob[container.Labels["jobdock.job_id"]] = container
@@ -983,6 +953,26 @@ func (a *Agent) reconcile(ctx context.Context) error {
 			continue
 		}
 		container, ok := byJob[record.JobID]
+		if ok && container.Labels["jobdock.attempt_id"] != record.AttemptID {
+			ok = false
+		}
+		if count := len(record.Pending); count > 0 && record.Pending[count-1].Event.terminal() {
+			// The job had ended; only its result is still to be delivered.
+			record.finishing = true
+			a.mu.Lock()
+			a.running[record.JobID] = record
+			a.mu.Unlock()
+			go a.finishPending(record)
+			continue
+		}
+		if !ok && record.Accepted && containersErr == nil {
+			// Nobody else would ever report the end of this job.
+			a.mu.Lock()
+			a.running[record.JobID] = record
+			a.mu.Unlock()
+			go a.fail(record, "container_missing", errors.New("the container disappeared while the agent was not running"))
+			continue
+		}
 		if !ok {
 			// An unaccepted assignment is redelivered by the server. Waiting for
 			// that authoritative copy avoids replaying a stale local attempt after
@@ -990,63 +980,51 @@ func (a *Agent) reconcile(ctx context.Context) error {
 			continue
 		}
 		record.ContainerID = container.ID
+		if container.State == "created" {
+			// Prepared but never started. Waiting for it would report success.
+			if err := a.docker.Remove(ctx, container.ID); err != nil {
+				a.log.Warn("container_remove_failed", "error", err, "job_id", record.JobID)
+				continue
+			}
+			record.ContainerID = ""
+		}
 		a.mu.Lock()
 		a.running[record.JobID] = record
 		a.mu.Unlock()
-		executionCtx, cancel := context.WithCancel(ctx)
-		record.cancel = cancel
-		go a.execute(executionCtx, record)
+		a.launch(ctx, record)
 	}
 	return nil
 }
 
-func (a *Agent) sendEvent(record *runtimeAssignment, eventType string, status domain.JobStatus, exitCode *int, reason, imageDigest string, payload map[string]any) bool {
-	record.eventMu.Lock()
-	defer record.eventMu.Unlock()
-	record.mu.Lock()
-	sequence := record.Sequence + 1
-	record.mu.Unlock()
-	body := map[string]any{"attempt_id": record.AttemptID, "sequence": sequence, "type": eventType, "status": status, "exit_code": exitCode, "reason": reason, "image_digest": imageDigest, "payload": payload}
-	var err error
-	for _, delay := range []time.Duration{0, time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second} {
-		if delay > 0 {
-			time.Sleep(delay)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		err = a.apiJSON(ctx, "POST", "/api/v1/agent/jobs/"+record.JobID+"/events", body, nil)
-		cancel()
-		if err == nil {
-			break
-		}
-	}
-	if err != nil {
-		a.log.Warn("event_upload_failed", "error", err, "job_id", record.JobID, "event", eventType)
-		return false
-	}
-	record.mu.Lock()
-	record.Sequence = sequence
-	record.mu.Unlock()
-	_ = a.save(record)
-	return true
-}
+// fail ends a job after an error, unless the error only means that the agent is
+// shutting down, that the job was stopped or that the server moved on.
 func (a *Agent) fail(record *runtimeAssignment, eventType string, err error) {
+	if a.lifetime().Err() != nil {
+		a.log.Info("job_left_running", "job_id", record.JobID, "step", eventType)
+		return
+	}
+	if a.isAbandoned(record) || attemptAbandoned(err) {
+		a.log.Warn("attempt_abandoned", "error", err, "job_id", record.JobID)
+		a.complete(record)
+		return
+	}
+	record.mu.Lock()
+	stoppedBeforeStart := record.StopRequested && !record.Accepted
+	record.mu.Unlock()
+	if stoppedBeforeStart {
+		a.completePreStartCancellation(record)
+		return
+	}
 	a.log.Error(eventType, "error", err, "job_id", record.JobID)
-	if a.sendEvent(record, eventType, domain.JobFailed, nil, err.Error(), "", nil) {
-		record.mu.Lock()
-		record.Completed = true
-		record.mu.Unlock()
-		_ = a.save(record)
-	}
-	if record.ContainerID != "" {
-		_ = a.docker.Remove(context.Background(), record.ContainerID)
-	}
-	a.removeRunning(record.JobID)
+	a.finish(record, agentEvent{Type: eventType, Status: domain.JobFailed, Reason: err.Error()})
 }
 func (a *Agent) save(record *runtimeAssignment) error {
 	dir := filepath.Join(a.config.StateDir, "assignments")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	record.saveMu.Lock()
+	defer record.saveMu.Unlock()
 	record.mu.Lock()
 	data, err := json.MarshalIndent(record, "", "  ")
 	record.mu.Unlock()
@@ -1073,12 +1051,12 @@ func (a *Agent) save(record *runtimeAssignment) error {
 func (a *Agent) removeRunning(jobID string) { a.mu.Lock(); delete(a.running, jobID); a.mu.Unlock() }
 
 func (a *Agent) apiJSON(ctx context.Context, method, path string, body, response any) error {
-	return a.doJSON(ctx, method, path, body, response, a.credential)
+	return a.doJSON(ctx, method, path, body, response, a.token(), nil)
 }
 func (a *Agent) apiJSONUnauthenticated(ctx context.Context, method, path string, body, response any) error {
-	return a.doJSON(ctx, method, path, body, response, "")
+	return a.doJSON(ctx, method, path, body, response, "", nil)
 }
-func (a *Agent) doJSON(ctx context.Context, method, path string, body, response any, credential string) error {
+func (a *Agent) doJSON(ctx context.Context, method, path string, body, response any, credential string, header http.Header) error {
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -1090,6 +1068,9 @@ func (a *Agent) doJSON(ctx context.Context, method, path string, body, response 
 	request, err := http.NewRequestWithContext(ctx, method, a.config.ServerURL+path, reader)
 	if err != nil {
 		return err
+	}
+	for name, values := range header {
+		request.Header[name] = values
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-JobDock-Protocol-Version", "1")
@@ -1114,7 +1095,7 @@ func (a *Agent) uploadBinary(ctx context.Context, method, path string, body io.R
 	if err != nil {
 		return 0, err
 	}
-	request.Header.Set("Authorization", "Bearer "+a.credential)
+	request.Header.Set("Authorization", "Bearer "+a.token())
 	request.Header.Set("Content-Type", "application/octet-stream")
 	request.Header.Set("X-JobDock-Protocol-Version", "1")
 	result, err := a.http.Do(request)
@@ -1123,13 +1104,26 @@ func (a *Agent) uploadBinary(ctx context.Context, method, path string, body io.R
 	}
 	defer result.Body.Close()
 	var response struct {
-		NextOffset int64 `json:"next_offset"`
+		NextOffset int64  `json:"next_offset"`
+		Code       string `json:"code"`
+		Detail     string `json:"detail"`
 	}
-	if decodeErr := json.NewDecoder(result.Body).Decode(&response); decodeErr != nil {
-		return 0, decodeErr
+	decodeErr := json.NewDecoder(io.LimitReader(result.Body, 64<<10)).Decode(&response)
+	if decodeErr != nil {
+		response.NextOffset = -1
 	}
 	if result.StatusCode < 200 || result.StatusCode >= 300 {
-		return response.NextOffset, fmt.Errorf("upload returned %s", result.Status)
+		failure := &apiError{StatusCode: result.StatusCode, Code: response.Code, Detail: response.Detail}
+		if failure.Detail == "" {
+			failure.Detail = "upload returned " + result.Status
+		}
+		if decodeErr == nil && failure.Code == "" && result.StatusCode == http.StatusRequestEntityTooLarge {
+			return response.NextOffset, permanentError{failure} // The log limit of the server.
+		}
+		return response.NextOffset, failure
+	}
+	if decodeErr != nil {
+		return 0, decodeErr
 	}
 	return response.NextOffset, nil
 }

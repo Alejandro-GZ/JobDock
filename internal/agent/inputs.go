@@ -41,7 +41,9 @@ func (a *Agent) materializeInputs(ctx context.Context, jobID string, manifest []
 			return err
 		}
 		endpoint := "/api/v1/agent/jobs/" + jobID + "/inputs/" + strings.ReplaceAll(url.PathEscape(item.Path), "%2F", "/")
-		if err = a.downloadInput(ctx, endpoint, destination, item); err != nil {
+		if err = a.retry(ctx, "input "+item.Path, jobID, func(ctx context.Context) error {
+			return a.downloadInput(ctx, endpoint, destination, item)
+		}); err != nil {
 			return fmt.Errorf("materialize input %q: %w", item.Path, err)
 		}
 	}
@@ -85,42 +87,52 @@ func removeMaterializedInputs(root string) error {
 }
 
 func (a *Agent) downloadInput(ctx context.Context, endpoint, destination string, expected domain.InputFile) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	guard := newStallGuard(cancel)
+	defer guard.timer.Stop()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, a.config.ServerURL+endpoint, nil)
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Authorization", "Bearer "+a.credential)
+	request.Header.Set("Authorization", "Bearer "+a.token())
 	request.Header.Set("X-JobDock-Protocol-Version", "1")
-	response, err := a.http.Do(request)
+	response, err := a.transferClient().Do(request)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
+	guard.source = response.Body
 	if response.StatusCode != http.StatusOK {
 		return readAPIError(response)
 	}
 	if digest := response.Header.Get("X-JobDock-Content-SHA256"); digest == "" || digest != expected.SHA256 {
-		return errors.New("server digest does not match the assignment manifest")
+		return permanentError{errors.New("server digest does not match the assignment manifest")}
 	}
 	if response.ContentLength != expected.Size {
-		return fmt.Errorf("server size does not match the assignment manifest: expected %d bytes, received %d", expected.Size, response.ContentLength)
+		return permanentError{fmt.Errorf("server size does not match the assignment manifest: expected %d bytes, received %d", expected.Size, response.ContentLength)}
 	}
 	temporary, err := os.CreateTemp(filepath.Dir(destination), ".jobdock-input-*")
 	if err != nil {
-		return err
+		return permanentError{err}
 	}
 	temporaryPath := temporary.Name()
 	defer os.Remove(temporaryPath)
 	hash := sha256.New()
-	written, copyErr := io.Copy(io.MultiWriter(temporary, hash), io.LimitReader(response.Body, expected.Size+1))
+	written, copyErr := io.Copy(io.MultiWriter(temporary, hash), io.LimitReader(guard, expected.Size+1))
+	if copyErr != nil && guard.failure == nil {
+		copyErr = permanentError{copyErr} // Writing failed, not the network.
+	}
 	if copyErr == nil && written != expected.Size {
-		copyErr = fmt.Errorf("size mismatch: expected %d bytes, received %d", expected.Size, written)
+		copyErr = permanentError{fmt.Errorf("size mismatch: expected %d bytes, received %d", expected.Size, written)}
 	}
 	if copyErr == nil && hex.EncodeToString(hash.Sum(nil)) != expected.SHA256 {
-		copyErr = errors.New("SHA-256 mismatch")
+		copyErr = permanentError{errors.New("SHA-256 mismatch")}
 	}
 	if copyErr == nil {
-		copyErr = temporary.Sync()
+		if copyErr = temporary.Sync(); copyErr != nil {
+			copyErr = permanentError{copyErr}
+		}
 	}
 	if closeErr := temporary.Close(); copyErr == nil {
 		copyErr = closeErr
@@ -128,10 +140,13 @@ func (a *Agent) downloadInput(ctx context.Context, endpoint, destination string,
 	if copyErr != nil {
 		return copyErr
 	}
-	if err = os.Chmod(temporaryPath, 0o444); err != nil {
-		return err
+	if err = os.Chmod(temporaryPath, 0o444); err == nil {
+		err = os.Rename(temporaryPath, destination)
 	}
-	return os.Rename(temporaryPath, destination)
+	if err != nil {
+		return permanentError{err}
+	}
+	return nil
 }
 
 func materializedPath(root, relative string) (string, error) {

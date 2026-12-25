@@ -77,7 +77,11 @@ func (s *Store) CreateJobWithManagedArtifact(ctx context.Context, job domain.Job
 	if _, err = tx.ExecContext(ctx, `UPDATE managed_build_artifacts SET last_referenced_at=? WHERE build_id=?`, now, buildID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.changed(SchedulerTopic)
+	return nil
 }
 
 func (s *Store) GarbageCollectManagedArtifacts(ctx context.Context, before time.Time) ([]domain.ManagedArtifact, error) {

@@ -579,7 +579,7 @@ func CanTransition(from, to JobStatus) bool {
 		JobPullingImage: {JobStarting: true, JobStopping: true, JobFailed: true, JobLost: true},
 		JobStarting:     {JobRunning: true, JobStopping: true, JobFailed: true, JobLost: true},
 		JobRunning:      {JobStopping: true, JobSucceeded: true, JobFailed: true, JobLost: true},
-		JobStopping:     {JobCancelled: true, JobFailed: true, JobLost: true},
+		JobStopping:     {JobSucceeded: true, JobCancelled: true, JobFailed: true, JobLost: true},
 		JobLost:         {JobRunning: true, JobStopping: true, JobSucceeded: true, JobFailed: true, JobCancelled: true},
 		JobCancelled:    {JobDeleting: true},
 		JobSucceeded:    {JobDeleting: true},
