@@ -57,6 +57,8 @@ The semantic source-resolution contract is documented in
 [Dashboard templates](docs/dashboard-templates.md).
 Portable result sharing is documented in
 [Offline dashboard reports](docs/offline-dashboard-reports.md).
+The web interface, its tools and its checks are described in
+[Frontend architecture](docs/frontend-architecture.md).
 
 ## Development
 

@@ -15,15 +15,15 @@ container; resize the browser to inspect their responsive behavior.
 
 ## Catalog
 
-64 stories cover all 19 originally requested components plus TimeSeriesChart:
+These components have stories, among others:
 
-- UI: Button, Badge, Dialog, Sheet, Tooltip.
+- UI: Button, Badge, StatusBadge, AsyncState, Dialog, Sheet, Tooltip.
 - Monitoring: ResourceGauge, HeartbeatIndicator.
 - Tables: JobTable, DataGridWidget.
 - Visualizations: ConfusionMatrixWidget, DistributionWidget,
   EvaluationCurveWidget, FeatureImportanceWidget, HeatmapWidget, ProgressWidget,
   ProjectionScatterWidget, RegressionDiagnosticsWidget, ShapSummaryWidget,
-  TabularChartWidget.
+  TabularChartWidget, SlicerWidget, ObservationPlot.
 
 Variants include ROC/PR/calibration, histogram/boxplot/violin, normalized
 confusion matrix, correlation heatmap, cluster projection, regression residuals,

@@ -315,7 +315,67 @@ Each completed point gets its own verified commit.
   row action menus, shared loading/empty/error states, revoke confirmation for
   tokens, a build log that follows output, and list pages that fit on mobile. List
   pages keep their action in the table header and have no title, as decided earlier.
-- Next: point 40 — evaluate dnd-kit for the widget palette.
+- Later addition: shared filters and a slicer widget. See [Dashboard filters](dashboard-filters.md).
 
-Points 40–61 remain pending. CI execution on GitHub will be confirmed after push;
-adding the workflow does not itself constitute a remote CI run.
+## Phase 8 — dnd-kit
+
+- Point 40: implemented. Widgets are dragged from the library with dnd-kit, with
+  pointer, touch and keyboard sensors, a preview of the final position, a drag
+  overlay and announcements. No HTML5 `dataTransfer` or MIME strings remain.
+- Point 41: implemented. Colors, palettes and the "clear" swatch use the same
+  context. Only compatible widgets accept a drop, and the target is outlined.
+
+## Phase 9 — Design system and blocks
+
+- Point 42: documented in the [Blocks audit](shadcn-blocks-audit.md).
+- Point 43: implemented. The shell uses `Sheet` and `DropdownMenu`; the rail also
+  opens on keyboard focus, and phones get the account menu.
+- Point 44: implemented. `EmptyState` with a secondary action, used by lists, tables
+  and the empty dashboard.
+- Point 45: implemented. `PageHeader` in the detail and creation pages. List pages
+  keep no title, as decided earlier, so the backlog's "same pattern in Jobs, Builds,
+  Nodes, Secrets, Tokens and Audit" applies to their detail pages only.
+- Point 46: implemented. One table maps every status to color, icon and animation.
+
+## Phase 10 — Productivity
+
+- Point 47: implemented. Command palette with Ctrl/Cmd+K, loaded on first use.
+- Point 48: implemented. Job, build and node pages add their own actions.
+
+## Phase 11 — Loading and errors
+
+- Point 49: implemented. Skeletons shaped like the content they replace.
+- Point 50: implemented. `AsyncState` and `TableState`; no list fails silently.
+- Point 51: implemented. A failed refresh keeps the last data and says it may be old.
+  Moving between nodes no longer shows the previous node's data.
+
+## Phase 12 — Performance
+
+- Point 52: implemented. `npm run bundle` reports size by area and writes a treemap.
+- Point 53: implemented. Budgets in `web/bundle-budget.json`; CI warns.
+- Point 54: implemented. Only the ECharts parts in use are loaded (380 to 217 kB
+  gzip), and the overview and setup pages load on demand. Initial load went from
+  about 212 to 168 kB.
+- Point 55: implemented. `npm run test:perf` measures 20, 40 and 64 widgets. The
+  backlog asks for 100, which neither the editor nor the server allows. There is no
+  comparable measurement from before the new engines.
+
+## Phase 13 — Accessibility
+
+- Point 56: done. See the [Keyboard audit](keyboard-audit.md), which lists what it
+  found and fixed.
+- Point 57: implemented. Reduced motion is applied globally.
+
+## Phase 14 — Consolidation
+
+- Point 58: implemented. Removed `responsivePlotBox`, `ChartBox`, the unused
+  `TimeSeriesChart`, the grid prototype and several helpers without consumers.
+  Checkpoint markers in `ObservationPlot` gained the label and keyboard access that
+  only the removed chart had.
+- Point 59: implemented. RGL moves and resizes; dnd-kit brings things in. The old
+  drag state and layout helpers are gone.
+- Point 60: implemented. Key/value rules live once in `lib/pairs.ts`. Migrated forms
+  have no duplicate state or validators.
+- Point 61: documented in [Frontend architecture](frontend-architecture.md).
+
+All 61 points are closed. Results on GitHub Actions are confirmed after each push.

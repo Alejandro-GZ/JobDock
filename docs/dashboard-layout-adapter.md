@@ -102,6 +102,6 @@ npm run lint
 npm run typecheck-storybook
 npx vitest run src/lib/dashboard-layout.test.ts src/lib/dashboard-widgets.test.ts
 npm run build-storybook
-npm run test:e2e:storybook -- --grep "evaluation-gridlayoutprototype|RGL prototype"
+npx playwright test --config playwright.routes.config.ts dashboard-motion
 npm run build
 ```

@@ -32,8 +32,8 @@ exactly in place, and overlapping ones are repacked without losing widgets.
 ## Internal drag (point 36)
 
 `DashboardGrid` now renders production and offline dashboard tiles with React Grid
-Layout 2.2.4. Native `DragEvent`, `dataTransfer` and the custom insertion preview
-remain confined to the widget/appearance palettes; internal drag uses RGL's mouse
+Layout 2.2.4. Widgets, colors and palettes dragged in from the panels use dnd-kit
+(`components/dashboard-dnd.tsx`, point 40); internal drag uses RGL's mouse
 and touch handling. The dedicated grip is focusable and arrow keys move one cell
 through RGL's `moveElement` with the same collision policy.
 
@@ -100,8 +100,8 @@ Only the southeast corner is configured, matching the previous editor.
 
 The preview updates dimension labels without replacing the committed layout or
 triggering persistence. onResizeStop validates and saves the final geometry once.
-Neighbours and intentional holes stay in place, including after reload. Native
-palette preview remains separate. The old global pointer listeners, manual size
+Neighbours and intentional holes stay in place, including after reload. The
+palette preview is separate. The old global pointer listeners, manual size
 rounding and resizeDashboardWidget packing helper have been removed.
 
 Browser coverage in both themes and motion preferences checks collision blocking,

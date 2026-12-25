@@ -1,5 +1,8 @@
 # React Grid Layout v2 prototype (point 34)
 
+> Historical record. The dashboard has used React Grid Layout since point 36 and the
+> prototype story was removed in point 58. See [Dashboard layout engine](dashboard-rgl-integration.md).
+
 Point 35 update: initialization and JSON restore now use the shared
 [DashboardWidget ↔ RGL adapter](dashboard-layout-adapter.md). The mapping described
 below was introduced inline in point 34; its validation and trusted constraint
