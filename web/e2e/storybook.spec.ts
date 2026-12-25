@@ -518,7 +518,8 @@ for (const type of ["histogram", "boxplot", "violin"] as const) {
       for (const box of boxes) expect(outliers.some(point => Math.abs(point.center - box.center) < 2)).toBe(true);
     }
     const shapes = chart.locator('svg path[fill]:not([fill="none"])');
-    const index = await shapes.evaluateAll(elements => elements.map((el, index) => { const box = el.getBoundingClientRect(); return { index, area: box.width * box.height }; }).sort((a, b) => b.area - a.area)[0].index);
+    // The legend's transparent background can be larger than the box, depending on fonts.
+    const index = await shapes.evaluateAll(elements => elements.map((el, index) => { const box = el.getBoundingClientRect(); return { index, area: el.getAttribute("fill-opacity") === "0" ? 0 : box.width * box.height }; }).sort((a, b) => b.area - a.area)[0].index);
     await shapes.nth(index).hover({ force: true });
     const tooltip = chart.locator(".distribution-tooltip");
     await expect(tooltip).toBeVisible();
