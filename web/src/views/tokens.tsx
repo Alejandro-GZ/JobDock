@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api";
-import { EmptyState, TableState } from "@/components/list-state";
+import { TableState } from "@/components/async-state";
+import { EmptyState } from "@/components/empty-state";
+import { StatusBadge } from "@/components/status-badge";
 import { TimeAgo } from "@/components/time-ago";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -14,8 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const scopeLabels: Record<string, string> = { "nodes:read": "Read nodes", "jobs:read": "Read jobs", "jobs:write": "Run and stop jobs", "logs:read": "Read logs", "artifacts:read": "Download artifacts" };
-type TokenState = "Active" | "Revoked" | "Expired";
-const tokenState = (token: { revoked_at?: string; expires_at?: string }): TokenState => token.revoked_at ? "Revoked" : token.expires_at && Date.parse(token.expires_at) <= Date.now() ? "Expired" : "Active";
+type TokenState = "ACTIVE" | "REVOKED" | "EXPIRED";
+const tokenState = (token: { revoked_at?: string; expires_at?: string }): TokenState => token.revoked_at ? "REVOKED" : token.expires_at && Date.parse(token.expires_at) <= Date.now() ? "EXPIRED" : "ACTIVE";
 
 export function Tokens() {
   const queryClient = useQueryClient();
@@ -33,15 +35,15 @@ export function Tokens() {
   return <><div className="overflow-hidden rounded-md border bg-card"><Table>
     <TableHeader><TableRow><TableHead>Name</TableHead><TableHead className="hidden lg:table-cell">Scopes</TableHead><TableHead className="hidden md:table-cell">Last used</TableHead><TableHead className="hidden md:table-cell">Expires</TableHead><TableHead className="hidden sm:table-cell">Status</TableHead><TableHead className="text-right">{createControl}</TableHead></TableRow></TableHeader>
     <TableBody>
-      {(query.data?.items ?? []).map(token => { const state = tokenState(token); return <TableRow key={token.id} className={state === "Active" ? undefined : "text-muted-foreground"}>
+      {(query.data?.items ?? []).map(token => { const state = tokenState(token); return <TableRow key={token.id} className={state === "ACTIVE" ? undefined : "text-muted-foreground"}>
         <TableCell><div className="flex items-center gap-2 font-medium"><KeyRound className="size-4 shrink-0 text-muted-foreground"/>{token.name}</div><code className="text-xs text-muted-foreground">{token.prefix}…</code></TableCell>
         <TableCell className="hidden max-w-sm lg:table-cell"><div className="flex flex-wrap gap-1">{token.scopes.map(scope => <Badge key={scope} variant="outline" className="font-normal" title={scope}>{scopeLabels[scope] ?? scope}</Badge>)}</div></TableCell>
         <TableCell className="hidden md:table-cell"><TimeAgo value={token.last_used_at}/></TableCell>
         <TableCell className="hidden md:table-cell">{token.expires_at ? new Date(token.expires_at).toLocaleDateString() : "Never"}</TableCell>
-        <TableCell className="hidden sm:table-cell"><Badge variant={state === "Active" ? "success" : "secondary"}>{state}</Badge></TableCell>
+        <TableCell className="hidden sm:table-cell"><StatusBadge status={state}/></TableCell>
         <TableCell className="text-right"><Button variant="ghost" size="icon" title="Revoke token" disabled={Boolean(token.revoked_at) || revoke.isPending} onClick={() => setRevoking(token)}><Trash2 className="size-4"/><span className="sr-only">Revoke {token.name}</span></Button></TableCell>
       </TableRow>; })}
-      <TableState query={query} count={query.data?.items.length ?? 0} columns={6} name="tokens" empty={<EmptyState icon={KeyRound} title="No tokens yet" detail="Create one to use JobDock from the command line or a script."/>}/>
+      <TableState query={query} count={query.data?.items.length ?? 0} columns={6} name="tokens" empty={<EmptyState icon={KeyRound} title="No tokens yet" description="Create one to use JobDock from the command line or a script." action={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4"/>New token</Button>}/>}/>
     </TableBody></Table></div>
     <AlertDialog open={Boolean(revoking)} onOpenChange={value => !value && setRevoking(undefined)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Revoke {revoking?.name}?</AlertDialogTitle><AlertDialogDescription>Anything using this token loses access right away. A revoked token cannot be restored.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { if (revoking) revoke.mutate(revoking.id); setRevoking(undefined); }}>Revoke token</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>;

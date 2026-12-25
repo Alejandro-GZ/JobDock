@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Cpu, Download, FileDown, HardDrive, History, LayoutTemplate, Package, PencilRuler, RotateCcw, Server, Square, Trash2 } from "lucide-react";
+import { Copy, Cpu, Download, FileDown, HardDrive, History, LayoutDashboard, LayoutTemplate, Package, PencilRuler, RotateCcw, ScrollText, Server, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api";
-import { RouteLoading } from "@/components/route-loading";
+import { ErrorState, StaleNotice } from "@/components/async-state";
+import { PageHeader } from "@/components/page-header";
 import { ResourceGauge } from "@/components/resource-gauge";
+import { DashboardSkeleton, DetailSkeleton, TableSkeleton } from "@/components/skeletons";
 import { StatusBadge } from "@/components/status-badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -14,6 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { jobAtAttempt } from "@/lib/attempts";
+import { copyText } from "@/lib/clipboard";
+import { usePageCommands } from "@/lib/commands";
 import { markJobSeen } from "@/lib/seen-jobs";
 import { seriesQuery } from "@/lib/series";
 import { formatBytes, relative } from "@/lib/utils";
@@ -21,16 +25,20 @@ import type { Job, JobAttempt, Node, User } from "@/types";
 
 const MetricsPanel = lazy(() => import("@/components/metrics-panel").then(module => ({ default: module.MetricsPanel })));
 
+const LiveLogs = lazy(() => import("@/components/live-logs").then(module => ({ default: module.LiveLogs })));
+
+/** A finished job only changes when someone reruns it, so there is no hurry to ask again. */
+const pollJob = (job?: Job) => job && terminal.has(job.status) ? 15_000 : 3000;
 const terminal = new Set(["SUCCEEDED", "FAILED", "CANCELLED", "DELETED"]);
 const rerunnable = new Set(["SUCCEEDED", "FAILED", "CANCELLED"]);
 
 export function JobDetail({ user }: { user: User }) {
   const { id = "" } = useParams(), navigate = useNavigate(), queryClient = useQueryClient();
-  const [selectedAttemptID, setSelectedAttemptID] = useState(""),[historyOpen,setHistoryOpen]=useState(false),[activeTab,setActiveTab]=useState("overview"),[editingDashboard,setEditingDashboard]=useState(false),[templateOpen,setTemplateOpen]=useState(false),[reportOpen,setReportOpen]=useState(false);
+  const [selectedAttemptID, setSelectedAttemptID] = useState(""),[historyOpen,setHistoryOpen]=useState(false),[logsOpen,setLogsOpen]=useState(false),[activeTab,setActiveTab]=useState("overview"),[editingDashboard,setEditingDashboard]=useState(false),[templateOpen,setTemplateOpen]=useState(false),[reportOpen,setReportOpen]=useState(false);
   const previousCurrentAttempt = useRef("");
-  const job = useQuery({ queryKey: ["job", id], queryFn: () => api.job(id), refetchInterval: 3000 });
-  const attempts = useQuery({ queryKey: ["job-attempts", id], queryFn: () => api.attempts(id), refetchInterval: 3000 });
-  const nodes=useQuery({queryKey:["nodes"],queryFn:api.nodes,refetchInterval:3000});
+  const job = useQuery({ queryKey: ["job", id], queryFn: () => api.job(id), refetchInterval: query => pollJob(query.state.data) });
+  const attempts = useQuery({ queryKey: ["job-attempts", id], queryFn: () => api.attempts(id), refetchInterval: () => pollJob(job.data) });
+  const nodes=useQuery({queryKey:["nodes"],queryFn:api.nodes,refetchInterval:()=>pollJob(job.data)});
   useEffect(() => {
     const currentAttempt = job.data?.attempt_id || "";
     setSelectedAttemptID(selected => currentAttempt && currentAttempt !== previousCurrentAttempt.current ? currentAttempt : selected || currentAttempt || attempts.data?.[0]?.id || "");
@@ -47,21 +55,30 @@ export function JobDetail({ user }: { user: User }) {
   const buildID=managedBuildID(job.data?.spec.image??"");
   const build=useQuery({queryKey:["build",buildID],queryFn:()=>api.build(buildID!),enabled:!!buildID,retry:false});
 
-  if (!job.data) return <p className="text-sm text-muted-foreground">Loading job…</p>;
+  const openTab=(tab:string)=>{setActiveTab(tab);if(tab!=="metrics"){setEditingDashboard(false);setTemplateOpen(false)}};
+  usePageCommands("This job",job.data?[
+    ...(selectedAttempt?[
+      {label:"View logs",icon:ScrollText,keywords:"stdout stderr output",run:()=>setLogsOpen(true)},
+      {label:"Open metrics dashboard",icon:LayoutDashboard,run:()=>openTab("metrics")},
+      {label:"Edit dashboard",icon:PencilRuler,run:()=>{setActiveTab("metrics");setEditingDashboard(true)}},
+      {label:"Attempt history",icon:History,run:()=>setHistoryOpen(true)},
+    ]:[]),
+    {label:"Copy job ID",icon:Copy,run:()=>copyText(id,"Job ID")},
+    ...(rerunnable.has(job.data.status)?[{label:job.data.status==="CANCELLED"?"Resume job":"Rerun job",icon:RotateCcw,run:()=>rerun.mutate()}]:[]),
+    ...(!terminal.has(job.data.status)&&job.data.status!=="STOPPING"?[{label:"Stop job",icon:Square,keywords:"cancel",destructive:true,run:()=>stop.mutate()}]:[]),
+  ]:[]);
+  if (!job.data) return job.isError ? <ErrorState query={job} name="this job" secondaryAction={<Button asChild size="sm" variant="ghost"><Link to="/jobs">Back to jobs</Link></Button>}/> : <DetailSkeleton label="Loading job"/>;
   const current = job.data, assignedNode=nodes.data?.find(node=>node.id===(selectedAttempt?.node_id||current.assigned_node_id));
-  return <Tabs value={activeTab} onValueChange={value=>{setActiveTab(value);if(value!=="metrics"){setEditingDashboard(false);setTemplateOpen(false)}}} className="relative flex h-full min-h-0 min-w-0 flex-col gap-5 lg:pl-10">
-    <Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon" className="fixed top-6 z-20 hidden size-8 -translate-x-11 lg:inline-flex"><Link to="/jobs" aria-label="Back to jobs"><ArrowLeft className="size-4"/></Link></Button></TooltipTrigger><TooltipContent side="right">Back to jobs</TooltipContent></Tooltip>
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex items-center gap-3"><Button asChild variant="ghost" size="icon" className="-ml-2 size-8 lg:hidden"><Link to="/jobs" aria-label="Back to jobs"><ArrowLeft className="size-4"/></Link></Button><h1 className="truncate text-xl font-semibold">{current.spec.name}</h1><StatusBadge status={current.status}/></div>
-        <div className="mt-1 flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground"><span className="truncate">{current.id}</span><span aria-hidden className="text-border">/</span>{attempts.data?.length?<Select value={selectedAttemptID} onValueChange={setSelectedAttemptID}><SelectTrigger aria-label="Select attempt" className="h-auto w-auto shrink-0 gap-1 border-0 bg-transparent p-0 font-mono text-xs text-muted-foreground shadow-none hover:text-foreground focus:ring-0 [&>svg]:size-3"><SelectValue/></SelectTrigger><SelectContent align="start">{attempts.data.map(item=><SelectItem key={item.id} value={item.id}>Attempt {item.attempt_number}</SelectItem>)}</SelectContent></Select>:<span>No attempts yet</span>}{attempts.data?.length?<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Open attempt history" onClick={()=>setHistoryOpen(true)}><History className="size-3.5"/></Button></TooltipTrigger><TooltipContent>Attempt history</TooltipContent></Tooltip>:null}</div>
-      </div>
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{activeTab==="metrics"&&<><Button variant="outline" size="sm" className="h-9" disabled={editingDashboard} onClick={()=>setReportOpen(true)}><FileDown className="size-4"/>Export report</Button><Button variant="outline" size="sm" className="h-9" onClick={()=>setTemplateOpen(true)}><LayoutTemplate className="size-4"/>Templates</Button><Button variant={editingDashboard?"secondary":"outline"} size="sm" className="h-9" onClick={()=>setEditingDashboard(value=>!value)}><PencilRuler className="size-4"/>{editingDashboard?"Done":"Edit dashboard"}</Button></>}<TabsList><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="metrics" disabled={!selectedAttempt}>Metrics</TabsTrigger><TabsTrigger value="misc">Misc</TabsTrigger></TabsList></div>
-    </div>
+  return <Tabs value={activeTab} onValueChange={openTab} className="relative flex h-full min-h-0 min-w-0 flex-col gap-5 lg:pl-10">
+    <PageHeader hangingBack title={current.spec.name} parent={{to:"/jobs",label:"Jobs"}} badges={<StatusBadge status={current.status}/>}
+      description={<div className="flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground"><span className="truncate">{current.id}</span><span aria-hidden className="text-border">/</span>{attempts.data?.length?<Select value={selectedAttemptID} onValueChange={setSelectedAttemptID}><SelectTrigger aria-label="Select attempt" className="h-auto w-auto shrink-0 gap-1 border-0 bg-transparent p-0 font-mono text-xs text-muted-foreground shadow-none hover:text-foreground focus:ring-0 [&>svg]:size-3"><SelectValue/></SelectTrigger><SelectContent align="start">{attempts.data.map(item=><SelectItem key={item.id} value={item.id}>Attempt {item.attempt_number}</SelectItem>)}</SelectContent></Select>:<span>No attempts yet</span>}{attempts.data?.length?<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-6" aria-label="Open attempt history" onClick={()=>setHistoryOpen(true)}><History className="size-3.5"/></Button></TooltipTrigger><TooltipContent>Attempt history</TooltipContent></Tooltip>:null}</div>}
+      actions={<>{activeTab==="metrics"&&<><Button variant="outline" size="sm" className="h-9" disabled={editingDashboard} onClick={()=>setReportOpen(true)}><FileDown className="size-4"/>Export report</Button><Button variant="outline" size="sm" className="h-9" onClick={()=>setTemplateOpen(true)}><LayoutTemplate className="size-4"/>Templates</Button><Button variant={editingDashboard?"secondary":"outline"} size="sm" className="h-9" onClick={()=>setEditingDashboard(value=>!value)}><PencilRuler className="size-4"/>{editingDashboard?"Done":"Edit dashboard"}</Button></>}<TabsList><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="metrics" disabled={!selectedAttempt}>Metrics</TabsTrigger><TabsTrigger value="misc">Misc</TabsTrigger></TabsList></>}/>
+    {job.isError&&<StaleNotice query={job} name="this job"/>}
 
     <TabsContent value="overview" className="min-h-0 flex-1 overflow-auto"><AttemptOverview job={current} selected={selectedAttempt} node={assignedNode} buildID={build.data?buildID:undefined} buildName={build.data?.name} onStop={()=>stop.mutate()} onRerun={()=>rerun.mutate()} stopping={stop.isPending} rerunning={rerun.isPending}/></TabsContent>
-    <TabsContent value="metrics" className="mt-0 min-h-0 flex-1 lg:-ml-10">{activeTab==="metrics"&&attemptJob&&selectedAttempt&&<Suspense fallback={<RouteLoading/>}><MetricsPanel job={attemptJob} editMode={editingDashboard} templateOpen={templateOpen} onTemplateOpenChange={setTemplateOpen} reportOpen={reportOpen} onReportOpenChange={setReportOpen}/></Suspense>}</TabsContent>
+    <TabsContent value="metrics" className="mt-0 min-h-0 flex-1 lg:-ml-10">{activeTab==="metrics"&&attemptJob&&selectedAttempt&&<Suspense fallback={<DashboardSkeleton label="Loading page"/>}><MetricsPanel job={attemptJob} editMode={editingDashboard} templateOpen={templateOpen} onTemplateOpenChange={setTemplateOpen} reportOpen={reportOpen} onReportOpenChange={setReportOpen}/></Suspense>}</TabsContent>
     <TabsContent value="misc" className="min-h-0 flex-1 overflow-auto"><MiscPanel job={current} attempt={selectedAttempt} query={exportQuery} onDelete={()=>remove.mutate()} deleting={remove.isPending}/></TabsContent>
+    {selectedAttempt&&<Dialog open={logsOpen} onOpenChange={setLogsOpen}><DialogContent className="flex h-[80dvh] max-w-5xl flex-col"><DialogHeader><DialogTitle>Logs · attempt {selectedAttempt.attempt_number}</DialogTitle><DialogDescription>Standard output and errors as they arrive.</DialogDescription></DialogHeader><div className="min-h-0 flex-1"><Suspense fallback={<TableSkeleton label="Loading logs" className="h-full"/>}><LiveLogs jobId={id} attemptId={selectedAttempt.id} embedded/></Suspense></div></DialogContent></Dialog>}
     <AttemptHistoryDialog attempts={attempts.data??[]} open={historyOpen} onOpenChange={setHistoryOpen} onSelect={attempt=>{setSelectedAttemptID(attempt.id);setHistoryOpen(false)}}/>
   </Tabs>;
 }
@@ -69,7 +86,7 @@ export function JobDetail({ user }: { user: User }) {
 function AttemptOverview({job,selected,node,buildID,buildName,onStop,onRerun,stopping,rerunning}:{job:Job;selected?:JobAttempt;node?:Node;buildID?:string;buildName?:string;onStop:()=>void;onRerun:()=>void;stopping:boolean;rerunning:boolean}){
   const outputBytes=selected?.outputs.reduce((total,output)=>total+output.size,0)??0,imageName=buildName||imageReferenceName(job.spec.image);
   return <div className="space-y-4">
-    <dl className="grid overflow-hidden rounded-md border sm:grid-cols-2"><Metadata label="Image" icon={<Package className="size-4"/>} value={buildID?<Link className="font-medium hover:underline" to={`/builds/${buildID}`}>{imageName}</Link>:<span className="font-medium">{imageName}</span>}/><Metadata label="Assigned node" icon={<Server className="size-4"/>} value={node?<Link className="font-medium hover:underline" to={`/nodes?node=${node.id}`}>{node.name}</Link>:<span className="text-muted-foreground">{selected?.node_id||"Unassigned"}</span>}/></dl>
+    <dl className="grid overflow-hidden rounded-md border sm:grid-cols-2"><Metadata label="Image" icon={<Package className="size-4"/>} value={buildID?<Link className="font-medium hover:underline" to={`/builds/${buildID}`}>{imageName}</Link>:<span className="font-medium">{imageName}</span>}/><Metadata label="Assigned node" icon={<Server className="size-4"/>} value={node?<Link className="font-medium hover:underline" to={`/nodes/${node.id}`}>{node.name}</Link>:<span className="text-muted-foreground">{selected?.node_id||"Unassigned"}</span>}/></dl>
     <section><h2 className="mb-2 text-sm font-semibold">Allocated resources</h2><div className="grid h-40 grid-cols-3 overflow-hidden rounded-md border"><ResourceGauge label="CPU" value={job.spec.resources.cpu_millis} total={node?.cpu_total_millis??0} display={`${(job.spec.resources.cpu_millis/1000).toFixed(2)}${node?` / ${(node.cpu_total_millis/1000).toFixed(1)}`:""} cores`} icon={Cpu}/><ResourceGauge label="Memory" value={job.spec.resources.memory_bytes} total={node?.memory_total_bytes??0} display={`${formatBytes(job.spec.resources.memory_bytes)}${node?` / ${formatBytes(node.memory_total_bytes)}`:""}`} icon={HardDrive}/><ResourceGauge label="GPU" value={job.spec.resources.gpu.count} total={node?.gpus.length??0} display={`${job.spec.resources.gpu.count}${node?` / ${node.gpus.length}`:""} devices`} icon={Server}/></div></section>
     <section className="overflow-hidden rounded-md border"><div className="flex flex-wrap items-center gap-2 border-b px-4 py-3"><div><h2 className="text-sm font-semibold">Execution summary</h2><p className="text-xs text-muted-foreground">Attempt {selected?.attempt_number??"not assigned"}</p></div><div className="ml-auto flex flex-wrap gap-2">{selected&&<Button asChild variant="outline" size="sm"><a href={`/api/v1/jobs/${job.id}/attempts/${selected.id}/archive.zip`}><Download className="size-4"/>Attempt ZIP</a></Button>}{rerunnable.has(job.status)&&<Button variant="outline" size="sm" onClick={onRerun} disabled={rerunning}><RotateCcw className="size-4"/>{job.status==="CANCELLED"?"Resume":"Rerun"}</Button>}{!terminal.has(job.status)&&job.status!=="STOPPING"&&<Button variant="outline" size="sm" onClick={onStop} disabled={stopping}><Square className="size-4"/>Stop</Button>}</div></div>
       <dl className="grid border-b sm:grid-cols-3"><Fact label="Exit code" value={selected?.exit_code??"—"}/><Fact label="Finished" value={selected?.finished_at?relative(selected.finished_at):"—"}/><Fact label="Outputs" value={`${selected?.outputs.length??0} files · ${formatBytes(outputBytes)}`}/></dl>

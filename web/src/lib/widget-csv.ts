@@ -1,4 +1,4 @@
-import { chartRangePoints } from "@/components/time-series-chart";
+import { chartRangePoints } from "@/lib/series";
 import type { SeriesPoint } from "./series";
 import type { DashboardWidget } from "./dashboard-widgets";
 

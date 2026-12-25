@@ -6,6 +6,11 @@
 .jobdock-log-appearance [data-log-stream="stderr"] { color: var(--stderr-color); }
 @import "tw-animate-css";
 @custom-variant dark (&:is(.dark *));
+/* The desktop navigation rail opens on hover, with the keyboard, and while its menu is open. */
+@custom-variant rail-open {
+  [data-rail]:is(:hover, :has(:focus-visible), :has([data-state=open])) & { @slot; }
+  &[data-rail]:is(:hover, :has(:focus-visible), :has([data-state=open])) { @slot; }
+}
 
 :root {
   --chart-1: var(--primary); --chart-2: oklch(0.5 0.12 165); --chart-3: oklch(0.55 0.14 55); --chart-4: oklch(0.5 0.16 305); --chart-5: oklch(0.52 0.16 15);

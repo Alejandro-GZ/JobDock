@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Cpu, ExternalLink, Gauge, HardDrive, ListTodo, Server } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api";
+import { TopologySkeleton } from "@/components/skeletons";
 import { JobTable } from "@/components/job-table";
 import { ResourceGauge } from "@/components/resource-gauge";
 import { Button } from "@/components/ui/button";
@@ -28,12 +29,13 @@ export function Dashboard({ user }: { user: User }) {
   const resourceNodes = nodes.data ?? [], allJobs = jobs.data ?? [];
   const selectedNode = selection?.kind === "resource" ? resourceNodes.find(node => node.id === selection.node.id) ?? selection.node : undefined;
   const selectedJob = selection?.kind === "job" ? allJobs.find(job => job.id === selection.job.id) ?? selection.job : undefined;
-  const selectedHref = selection?.kind === "resource" ? `/nodes?node=${selectedNode?.id}` : selection?.kind === "job" ? `/jobs/${selectedJob?.id}` : "";
+  const selectedHref = selection?.kind === "resource" ? `/nodes/${selectedNode?.id}` : selection?.kind === "job" ? `/jobs/${selectedJob?.id}` : "";
   const jobResources = useQuery({ queryKey: ["overview-job-resources", selectedJob?.id, selectedJob?.attempt_id], queryFn: () => api.resources(selectedJob!.id, seriesQuery(selectedJob!, "all", "auto", Date.now())), enabled: Boolean(selectedJob?.attempt_id), refetchInterval: selectedJob && !selectedJob.finished_at ? 5000 : false });
   const latest = jobResources.data?.points.at(-1);
   const pool = poolValues(resourceNodes), unseen = new Set(allJobs.filter(job => job.owner_id === user.id && isJobUnseen(job, seen)).map(job => job.id));
   return <LazyMotion features={domAnimation} strict><div className="relative h-dvh min-h-0 overflow-hidden">
-    <Suspense fallback={<div className="h-full animate-pulse bg-muted/30"/>}><ResourceTopology resourceNodes={resourceNodes} jobs={allJobs} userId={user.id} seen={seen} onSelectionChange={setSelection}/></Suspense>
+    {/* The map frames what it holds when it first appears, so it waits for its data. */}
+    {nodes.isPending || jobs.isPending ? <TopologySkeleton/> : <Suspense fallback={<TopologySkeleton/>}><ResourceTopology resourceNodes={resourceNodes} jobs={allJobs} userId={user.id} seen={seen} onSelectionChange={setSelection}/></Suspense>}
 
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center">
       <AnimatePresence initial={false}>{poolOpen && <OverviewPanel key="pool" id="overview-pool" label="Pool usage" side="top" collapse className="pointer-events-auto w-[min(48rem,calc(100%-1.5rem))] overflow-hidden rounded-b-lg border border-t-0 bg-background/95 shadow-lg backdrop-blur"><div className="grid h-40 grid-cols-3"><ResourceGauge label="CPU" value={pool.cpuUsed} total={pool.cpuTotal} display={`${(pool.cpuUsed / 1000).toFixed(1)} / ${(pool.cpuTotal / 1000).toFixed(1)} cores`} icon={Cpu}/><ResourceGauge label="Memory" value={pool.memUsed} total={pool.memTotal} display={`${formatBytes(pool.memUsed)} / ${formatBytes(pool.memTotal)}`} icon={HardDrive}/><ResourceGauge label="GPU" value={pool.gpuUsed} total={pool.gpuTotal} display={`${pool.gpuUsed} / ${pool.gpuTotal} devices`} icon={Server}/></div></OverviewPanel>}</AnimatePresence>

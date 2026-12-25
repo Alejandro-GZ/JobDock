@@ -49,7 +49,7 @@ claim of virtualized rendering or a benchmark.
 | `timeSeriesFixture` | 120 minute-spaced points, summaries and optional anomalies at steps 30 and 80 |
 
 These are synthetic examples for UI development, not measured model results.
-The data factories expose domain types; the TimeSeriesChart story performs
+The data factories expose domain types; the ObservationPlot story performs
 the small view adapter from ISO dates to numeric timestamps and anomaly markers.
 
 ## Story integration and checks

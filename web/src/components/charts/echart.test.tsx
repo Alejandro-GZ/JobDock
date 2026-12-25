@@ -7,7 +7,7 @@ import { EChart } from "./echart";
 const engine = vi.hoisted(() => ({ instances: [] as Array<{ on: ReturnType<typeof vi.fn>; setTheme: ReturnType<typeof vi.fn>; setOption: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; showLoading: ReturnType<typeof vi.fn>; hideLoading: ReturnType<typeof vi.fn> }>, reduced: false, color: "white" }));
 vi.mock("@/lib/charts/echarts-theme", () => ({ readJobDockEChartsTheme: () => ({ theme: { backgroundColor: engine.color }, loading: {} }) }));
 vi.mock("@/lib/motion", () => ({ useMotionPreference: () => engine.reduced }));
-vi.mock("echarts", () => ({ init: vi.fn(() => {
+vi.mock("@/lib/charts/echarts", () => ({ init: vi.fn(() => {
   const chart = { on: vi.fn(), setTheme: vi.fn(), setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), showLoading: vi.fn(), hideLoading: vi.fn() };
   engine.instances.push(chart);
   return chart;

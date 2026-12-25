@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
+import { HeatmapChart } from "echarts/charts";
+import { VisualMapComponent } from "echarts/components";
+import { use } from "@/lib/charts/echarts";
+
+// Only this comparison draws heatmaps with ECharts, so the app does not carry them.
+use([HeatmapChart, VisualMapComponent]);
+
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { HeatmapWidget } from "@/components/heatmap-widget";
 import { EChart } from "@/components/charts/echart";

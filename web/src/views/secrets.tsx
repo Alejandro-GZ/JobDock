@@ -4,14 +4,15 @@ import { Boxes, Eye, EyeOff, FileKey2, KeyRound, LoaderCircle, MoreHorizontal, P
 import { toast } from "sonner";
 import { api } from "@/api";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { EmptyState } from "@/components/list-state";
+import { AsyncState } from "@/components/async-state";
+import { EmptyState, framedState } from "@/components/empty-state";
+import { TableSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { relative } from "@/lib/utils";
 import type { Secret } from "@/types";
@@ -85,7 +86,9 @@ export function Secrets() {
       </Dialog>
     </div>
 
-    {query.isPending ? <SecretSkeleton/> : query.isError ? <Framed><EmptyState icon={Server} title="Secrets could not be loaded" detail={query.error.message} action={<Button size="sm" variant="outline" onClick={() => query.refetch()}>Try again</Button>} /></Framed> : (query.data?.length ?? 0) === 0 ? <Framed><EmptyState icon={KeyRound} title="No secrets yet" detail="Create a job secret or registry credential to get started." action={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4"/>New secret</Button>} /></Framed> : items.length === 0 ? <Framed><EmptyState icon={Search} title="No matching secrets" detail="Change the search or type filter." action={<Button size="sm" variant="outline" onClick={() => { setSearch(""); setFilter("all"); }}>Clear filters</Button>} /></Framed> : <div className="overflow-hidden rounded-md border bg-card"><Table>
+    <AsyncState query={query} name="secrets" framed skeleton={<TableSkeleton label="Loading secrets" rows={4}/>} isEmpty={secrets => secrets.length === 0}
+      empty={<EmptyState icon={KeyRound} title="No secrets yet" description="Create a job secret or registry credential to get started." action={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4"/>New secret</Button>} className={framedState}/>}>
+      {() => items.length === 0 ? <EmptyState icon={Search} title="No matching secrets" description="Change the search or type filter." action={<Button size="sm" variant="outline" onClick={() => { setSearch(""); setFilter("all"); }}>Clear filters</Button>} className={framedState}/> : <div className="overflow-hidden rounded-md border bg-card"><Table>
       <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Type</TableHead><TableHead>Used for</TableHead><TableHead>Created</TableHead><TableHead className="w-12"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
       <TableBody>{items.map(secret => { const registry = secret.kind === "registry"; const Icon = registry ? Boxes : FileKey2; return <TableRow key={secret.id}>
         <TableCell><div className="flex items-center gap-2.5"><span className="grid size-8 place-items-center rounded-md bg-muted"><Icon className="size-4 text-muted-foreground"/></span><div><p className="font-medium">{secret.name}</p><p className="font-mono text-[10px] text-muted-foreground">{secret.id.slice(0, 12)}</p></div></div></TableCell>
@@ -95,6 +98,7 @@ export function Secrets() {
         <TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${secret.name}`}><MoreHorizontal className="size-4"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setDeleteTarget(secret)}><Trash2 className="size-4"/>Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell>
       </TableRow>; })}</TableBody>
     </Table></div>}
+    </AsyncState>
 
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={next => { if (!next && !remove.isPending) setDeleteTarget(undefined); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle><AlertDialogDescription>This permanently removes the encrypted value. Existing job history remains intact, but future jobs and image pulls referencing this secret will fail.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={remove.isPending}>Cancel</AlertDialogCancel><AlertDialogAction disabled={remove.isPending} onClick={event => { event.preventDefault(); if (deleteTarget) remove.mutate(deleteTarget.id); }}>{remove.isPending ? "Deleting…" : "Delete secret"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </div>;
@@ -107,9 +111,3 @@ function TypeOption({ selected, title, detail, icon: Icon, onClick }: { selected
 function SecretValue({ value, visible, setValue, setVisible, label, invalid }: { value: string; visible: boolean; setValue: (value: string) => void; setVisible: (visible: boolean) => void; label: string; invalid: boolean }) {
   return <div><Label htmlFor="secret-value">{label}</Label><div className="relative"><Input id="secret-value" type={visible ? "text" : "password"} autoComplete="new-password" value={value} onChange={event => setValue(event.target.value)} className="pr-10" aria-invalid={invalid}/><button type="button" className="absolute right-0 top-0 grid size-9 place-items-center text-muted-foreground hover:text-foreground" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide secret value" : "Show secret value"}>{visible ? <EyeOff className="size-4"/> : <Eye className="size-4"/>}</button></div>{invalid && <p role="alert" className="mt-1 text-xs text-destructive">Value is required.</p>}</div>;
 }
-
-function SecretSkeleton() {
-  return <div className="space-y-1 rounded-md border p-2">{Array.from({ length: 4 }, (_, index) => <div key={index} className="flex items-center gap-3 px-2 py-2.5"><Skeleton className="size-8"/><div className="flex-1 space-y-1.5"><Skeleton className="h-3 w-36"/><Skeleton className="h-2.5 w-24"/></div><Skeleton className="h-5 w-28"/><Skeleton className="h-3 w-20"/></div>)}</div>;
-}
-
-function Framed({ children }: { children: ReactNode }) { return <div className="rounded-md border border-dashed">{children}</div>; }

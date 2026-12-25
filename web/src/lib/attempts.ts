@@ -1,9 +1,5 @@
 import type { Job, JobAttempt } from "@/types";
 
-export function attemptLabel(attempt: JobAttempt) {
-  return `Attempt ${attempt.attempt_number} · ${attempt.status}`;
-}
-
 export function jobAtAttempt(job: Job, attempt: JobAttempt): Job {
   return {
     ...job,

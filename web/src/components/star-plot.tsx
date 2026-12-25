@@ -1,6 +1,6 @@
 import { formatNumber as compact } from "@/lib/format-number";
 import { useEffect,useMemo,useRef,useState } from "react";
-import { chartRangePoints } from "@/components/time-series-chart";
+import { chartRangePoints } from "@/lib/series";
 import type { PlotSeries } from "@/components/observation-plot";
 import type { DashboardSeriesAppearance,DashboardWidgetAppearance } from "@/lib/dashboard-widgets";
 import type { TimeRange } from "@/lib/series";

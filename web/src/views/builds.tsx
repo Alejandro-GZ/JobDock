@@ -2,7 +2,8 @@ import {useQuery} from "@tanstack/react-query";
 import {Link} from "react-router-dom";
 import {PackageSearch,Plus} from "lucide-react";
 import {api} from "@/api";
-import {EmptyState,TableState} from "@/components/list-state";
+import { TableState } from "@/components/async-state";
+import { EmptyState } from "@/components/empty-state";
 import {StatusBadge} from "@/components/status-badge";
 import {TimeAgo} from "@/components/time-ago";
 import {Button} from "@/components/ui/button";
@@ -26,6 +27,6 @@ export function Builds(){
           <TableCell className="hidden text-muted-foreground md:table-cell"><TimeAgo value={build.created_at}/></TableCell>
           <TableCell className="text-right text-xs text-muted-foreground"><TimeAgo value={build.created_at} className="md:hidden"/></TableCell>
         </TableRow>)}
-        <TableState query={builds} count={builds.data?.length??0} columns={5} name="builds" empty={<EmptyState icon={PackageSearch} title="No source builds yet" detail="Upload a project and JobDock turns it into an image your jobs can run." action={enabled&&<Button asChild variant="outline" size="sm"><Link to="/builds/new">Analyze a project</Link></Button>}/>}/>
+        <TableState query={builds} count={builds.data?.length??0} columns={5} name="builds" empty={<EmptyState icon={PackageSearch} title="No source builds yet" description="Upload a project and JobDock turns it into an image your jobs can run." action={enabled&&<Button asChild variant="outline" size="sm"><Link to="/builds/new">Analyze a project</Link></Button>}/>}/>
       </TableBody></Table></div></div>;
 }

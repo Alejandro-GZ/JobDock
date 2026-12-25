@@ -32,6 +32,9 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
+      # Warns on the run when an area outgrows web/bundle-budget.json; it does not fail the build.
+      - run: npm run bundle
+        working-directory: web
       - run: npx playwright install --with-deps chromium
         working-directory: web
       - run: npm run test:e2e:report

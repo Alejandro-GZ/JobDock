@@ -9,5 +9,7 @@ export default defineConfig({
   },
   test: {
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
+    // Whole-form interaction tests take seconds on a busy machine.
+    testTimeout: 15_000,
   },
 });

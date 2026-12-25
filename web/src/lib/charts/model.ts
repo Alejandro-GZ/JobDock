@@ -1,4 +1,4 @@
-import { formatAxisValue } from "@/lib/chart-geometry";
+import { formatNumber } from "@/lib/format-number";
 
 export type ChartTheme = { mode: "inherit" | "light" | "dark"; background: string; foreground: string; muted: string; border: string };
 export const jobDockChartTheme: ChartTheme = { mode: "inherit", background: "var(--card)", foreground: "var(--foreground)", muted: "var(--muted-foreground)", border: "var(--border)" };
@@ -19,4 +19,4 @@ export function chartResult<M extends { series: Array<{ points: unknown[] }> }>(
   return model.series.some(series => series.points.length) ? { status: "ready", model } : { status: "empty", message: emptyMessage };
 }
 export function chartColors(colors: readonly string[]): readonly string[] { return colors.length ? colors : ["var(--primary)"]; }
-export function chartAxis(title: string, unit = "", format = formatAxisValue): ChartAxis { return { title, unit, format }; }
+export function chartAxis(title: string, unit = "", format = formatNumber): ChartAxis { return { title, unit, format }; }

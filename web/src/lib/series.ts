@@ -1,6 +1,8 @@
 import type { Job, MetricPoint, MetricSeriesResponse, ResourcePoint, ResourceSeriesResponse, SeriesUpdate } from "@/types";
 
 export type SeriesPoint = { timestamp: number; value: number; step?: number; sampleCount?: number };
+/** A labelled moment drawn over a chart, such as a saved checkpoint. */
+export type ChartMarker = { id: string; timestamp: number; label: string; step?: number; href?: string };
 export type TimeRange = "1h" | "6h" | "24h" | "7d" | "all";
 
 export function seriesQuery(job: Job, range: TimeRange, resolution = "auto", end = Date.now()) {
@@ -63,3 +65,5 @@ export function appendResourceUpdate(current: ResourceSeriesResponse | undefined
   if(points.length>livePointLimit)points.splice(0,points.length-livePointLimit);
   return {...current,cursor:update.cursor,to:new Date(Math.max(Date.parse(current.to),Date.parse(update.captured_at))).toISOString(),points};
 }
+/** Points in the last `range`, counted back from the newest sample. */
+export function chartRangePoints(points: SeriesPoint[], range: TimeRange) { if (range === "all" || !points.length) return points; const duration = { "1h": 3600e3, "6h": 21600e3, "24h": 86400e3, "7d": 604800e3 }[range]; const cutoff = points[points.length - 1].timestamp - duration; return points.filter(point => point.timestamp >= cutoff); }

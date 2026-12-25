@@ -4,6 +4,11 @@ import { EChart } from "@/components/charts/echart";
 import { Button } from "@/components/ui/button";
 import type { EChartsOption } from "echarts";
 import { useTheme } from "@/components/theme-provider";
+import { TitleComponent } from "echarts/components";
+import { use } from "@/lib/charts/echarts";
+
+// The widgets draw their titles outside the chart; only these previews need one inside.
+use([TitleComponent]);
 
 const option: EChartsOption = { animation: false, title: { text: "Engine preview" }, grid: { left: 45, right: 20, bottom: 35 }, xAxis: { type: "category", data: ["A", "B", "C"] }, yAxis: { type: "value" }, series: [{ type: "bar", data: [10, 25, 15] }] };
 const meta = { title: "Charts/EChart", component: EChart, args: { option, label: "Engine preview" } } satisfies Meta<typeof EChart>;

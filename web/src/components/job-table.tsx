@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Table,TableBody,TableCell,TableHead,TableHeader,TableRow } from "@/components/ui/table";
 import { Tooltip,TooltipContent,TooltipTrigger } from "@/components/ui/tooltip";
 import { ResourceSparkline } from "@/components/resource-sparkline";
-import { statusLabel,statusVisuals } from "@/components/status-badge";
+import { statusLabel,statusVisual } from "@/components/status-badge";
 import { cn,formatBytes,relative } from "@/lib/utils";
 import type { Job,JobTelemetrySummary } from "@/types";
 
@@ -24,7 +24,7 @@ export function JobTable({jobs,empty,unseenJobIds=new Set(),telemetry,nodeNames=
   </TableBody></Table></div><AlertDialog open={!!deleteTarget} onOpenChange={open=>{if(!open)setDeleteTarget(undefined)}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete {deleteTarget?.spec.name}?</AlertDialogTitle><AlertDialogDescription>All attempts, logs, outputs and dashboard configuration will be permanently removed. The audit tombstone remains.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={()=>{if(deleteTarget)onAction?.(deleteTarget,"delete");setDeleteTarget(undefined)}}>Delete job</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>;
 }
 
-function StatusIndicator({status}:{status:string}){const visual=statusVisuals[status];return <Tooltip><TooltipTrigger asChild><span tabIndex={0} role="img" aria-label={`Status: ${status}`} className={cn("block size-2.5 rounded-full ring-4 ring-background",visual?.dot)}/></TooltipTrigger><TooltipContent>{statusLabel(status)}</TooltipContent></Tooltip>}
+function StatusIndicator({status}:{status:string}){return <Tooltip><TooltipTrigger asChild><span tabIndex={0} role="img" aria-label={`Status: ${status}`} className={cn("block size-2.5 rounded-full ring-4 ring-background",statusVisual(status).dot)}/></TooltipTrigger><TooltipContent>{statusLabel(status)}</TooltipContent></Tooltip>}
 function NeutralGPU(){return <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="text-xs text-muted-foreground">N/A</span></TooltipTrigger><TooltipContent>No GPU requested for this job</TooltipContent></Tooltip>}
 function Metadata({label,value}:{label:string;value:string}){return <DropdownMenuItem disabled className="grid grid-cols-[3.5rem_1fr] text-xs"><span className="text-muted-foreground">{label}</span><span className="truncate font-mono text-foreground">{value}</span></DropdownMenuItem>}
 function JobProgress({job,value}:{job:Job;value?:number}){if(value!=null)return <Tooltip><TooltipTrigger asChild><div tabIndex={0} className="w-28"><div className="mb-1 text-right font-mono text-[10px]">{Math.round(value*100)}%</div><Progress value={value*100}/></div></TooltipTrigger><TooltipContent>SDK global progress</TooltipContent></Tooltip>;if(job.status==="RUNNING"&&job.started_at)return <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground"><Clock3 className="size-3"/>{elapsed(job.started_at)}</span>;if(terminal.has(job.status)&&job.started_at&&job.finished_at)return <span className="whitespace-nowrap text-xs text-muted-foreground">{duration(job.started_at,job.finished_at)}</span>;return <span className="text-xs text-muted-foreground">{job.status==="QUEUED"?"Waiting":"—"}</span>}

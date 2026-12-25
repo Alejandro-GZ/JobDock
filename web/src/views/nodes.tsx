@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Copy, Cpu, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Plus, RefreshCw, Server, ShieldAlert, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api";
 import { HeartbeatIndicator } from "@/components/heartbeat-indicator";
-import { EmptyState, TableState } from "@/components/list-state";
+import { TableState } from "@/components/async-state";
+import { EmptyState } from "@/components/empty-state";
 import { statusLabel } from "@/components/status-badge";
 import { KeyValueEditor } from "@/components/key-value-editor";
 import { pairsToRecord, validatePairs, type Pair } from "@/lib/pairs";
@@ -55,8 +56,8 @@ export function Nodes({ user }: { user: User }) {
     <div className="overflow-hidden rounded-md border bg-card"><Table>
       <TableHeader><TableRow><TableHead>Node</TableHead><TableHead className="hidden sm:table-cell">Health</TableHead><TableHead className="hidden md:table-cell">CPU reserved</TableHead><TableHead className="hidden md:table-cell">Memory reserved</TableHead><TableHead className="hidden lg:table-cell">GPUs</TableHead><TableHead className="hidden xl:table-cell">Workspace free</TableHead>{admin && <TableHead className="text-right">{enrollControl}</TableHead>}</TableRow></TableHeader>
       <TableBody>
-        {(query.data ?? []).map((node) => { const draining = node.status === "DRAINING"; return <TableRow key={node.id} className="cursor-pointer" tabIndex={0} onClick={() => navigate(`/nodes/${node.id}`)} onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) navigate(`/nodes/${node.id}`); }}>
-          <TableCell className="font-medium"><div className="max-w-56 truncate">{node.name}</div><div className="font-mono text-xs font-normal text-muted-foreground"><span className="sm:hidden">{statusLabel(node.status)} · </span>{node.id.slice(0, 12)}</div></TableCell>
+        {(query.data ?? []).map((node) => { const draining = node.status === "DRAINING"; return <TableRow key={node.id} className="cursor-pointer" onClick={() => navigate(`/nodes/${node.id}`)}>
+          <TableCell className="font-medium"><Link to={`/nodes/${node.id}`} className="block max-w-56 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={event => event.stopPropagation()}>{node.name}</Link><div className="font-mono text-xs font-normal text-muted-foreground"><span className="sm:hidden">{statusLabel(node.status)} · </span>{node.id.slice(0, 12)}</div></TableCell>
           <TableCell className="hidden sm:table-cell"><div className="flex items-center gap-2"><HeartbeatIndicator status={node.status} lastHeartbeat={node.last_heartbeat}/><span className="text-muted-foreground">{statusLabel(node.status)}</span></div></TableCell>
           <TableCell className="hidden md:table-cell"><Reserved used={node.cpu_allocated_millis} total={node.cpu_total_millis} label={`${(node.cpu_allocated_millis / 1000).toFixed(1)} / ${(node.cpu_total_millis / 1000).toFixed(1)} cores`}/></TableCell>
           <TableCell className="hidden md:table-cell"><Reserved used={node.memory_allocated_bytes} total={node.memory_total_bytes} label={`${formatBytes(node.memory_allocated_bytes)} / ${formatBytes(node.memory_total_bytes)}`}/></TableCell>
@@ -69,7 +70,7 @@ export function Nodes({ user }: { user: User }) {
             <DropdownMenuItem className="text-destructive focus:text-destructive" disabled={remove.isPending} onSelect={() => setDeleting(node)}><Trash2 className="size-4"/>Delete</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu></TableCell>}
         </TableRow>; })}
-        <TableState query={query} count={query.data?.length ?? 0} columns={admin ? 7 : 6} name="nodes" empty={<EmptyState icon={Server} title="No nodes yet" detail={admin ? "Enroll a Docker host so JobDock has somewhere to run jobs." : "An administrator has to enroll a Docker host before jobs can run."}/>}/>
+        <TableState query={query} count={query.data?.length ?? 0} columns={admin ? 7 : 6} name="nodes" empty={<EmptyState icon={Server} title="No nodes yet" description={admin ? "Enroll a Docker host so JobDock has somewhere to run jobs." : "An administrator has to enroll a Docker host before jobs can run."}/>}/>
       </TableBody></Table></div>
     <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(undefined)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle><AlertDialogDescription>The node will be removed from scheduling and its agent credential will be revoked. Historical job attempts remain intact. Nodes with active jobs cannot be deleted.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { if (deleting) remove.mutate(deleting.id); setDeleting(undefined); }}>Delete node</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(undefined)}><DialogContent><DialogHeader><DialogTitle>Edit node metadata</DialogTitle><DialogDescription>The effective name and labels override values reported by the agent.</DialogDescription></DialogHeader><div className="space-y-4"><div className="space-y-1.5"><Label htmlFor="node-name">Name</Label><Input id="node-name" maxLength={128} value={editName} onChange={(event) => setEditName(event.target.value)}/></div><div><Label className="mb-2 block">Labels</Label><KeyValueEditor rows={editLabels} onChange={setEditLabels} mode="labels"/></div></div><DialogFooter><Button variant="outline" onClick={() => setEditing(undefined)}>Cancel</Button><Button onClick={save} disabled={update.isPending}>{update.isPending ? "Saving…" : "Save changes"}</Button></DialogFooter></DialogContent></Dialog>

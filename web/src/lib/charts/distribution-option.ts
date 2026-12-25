@@ -1,6 +1,6 @@
 import type { CustomSeriesRenderItem, EChartsOption, SeriesOption } from "echarts";
-import { color as echartsColor } from "echarts";
-import { formatAxisValue } from "@/lib/chart-geometry";
+import { color as echartsColor } from "@/lib/charts/echarts";
+import { formatNumber } from "@/lib/format-number";
 import type { DistributionModel } from "./distribution";
 
 const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -33,7 +33,7 @@ export function distributionOption(model: DistributionModel): EChartsOption {
   const categoryAxis = { type: "category" as const, inverse: true, data: series.map((_, index) => String(index)), axisLabel: { width: 80, overflow: "truncate" as const, interval: 0, formatter: (value: string) => { const item = series[Number(value)]; return item ? item.group === "default" ? item.name : item.group : ""; } }, splitLine: { show: false } };
   return {
     animation: false, grid: { left: type === "histogram" ? 55 : 100, right: 20, top: 15, bottom: 75 },
-    xAxis: { type: "value", min: model.min === model.max ? undefined : model.min, max: model.min === model.max ? undefined : model.max, name: model.unit ? `Value (${model.unit})` : "Value", nameLocation: "middle", nameGap: 28, axisLabel: { formatter: formatAxisValue } },
+    xAxis: { type: "value", min: model.min === model.max ? undefined : model.min, max: model.min === model.max ? undefined : model.max, name: model.unit ? `Value (${model.unit})` : "Value", nameLocation: "middle", nameGap: 28, axisLabel: { formatter: formatNumber } },
     // One aligned axis per box series avoids ECharts' within-category dodge offset.
     yAxis: type === "histogram" ? { type: "value", min: 0, name: "Count", nameLocation: "middle", nameGap: 35 } :
       type === "boxplot" ? series.map((_, index) => ({ ...categoryAxis, show: index === 0 })) : categoryAxis,
@@ -44,9 +44,9 @@ export function distributionOption(model: DistributionModel): EChartsOption {
       if (!item) return "";
       const unit = item.unit ? ` ${item.unit}` : "";
       let lines = [item.label];
-      if (type === "histogram") { const bin = item.bins[point.dataIndex]; if (bin) lines.push(`Interval: ${formatAxisValue(bin.lower)}–${formatAxisValue(bin.upper)}${unit}`, `Count: ${bin.count}`); }
-      else if (point.seriesType === "scatter") lines.push(`Outlier: ${formatAxisValue(Number((point.value as number[])[0]))}${unit}`);
-      else { const s = item.summary; lines.push(`Count: ${s.count}`, `Q1: ${formatAxisValue(s.q1)}${unit}`, `Median: ${formatAxisValue(s.median)}${unit}`, `Q3: ${formatAxisValue(s.q3)}${unit}`, `Whiskers: ${formatAxisValue(s.whisker_low)}–${formatAxisValue(s.whisker_high)}${unit}`); if (type === "violin") lines.push("Reported density; width normalized per series"); }
+      if (type === "histogram") { const bin = item.bins[point.dataIndex]; if (bin) lines.push(`Interval: ${formatNumber(bin.lower)}–${formatNumber(bin.upper)}${unit}`, `Count: ${bin.count}`); }
+      else if (point.seriesType === "scatter") lines.push(`Outlier: ${formatNumber(Number((point.value as number[])[0]))}${unit}`);
+      else { const s = item.summary; lines.push(`Count: ${s.count}`, `Q1: ${formatNumber(s.q1)}${unit}`, `Median: ${formatNumber(s.median)}${unit}`, `Q3: ${formatNumber(s.q3)}${unit}`, `Whiskers: ${formatNumber(s.whisker_low)}–${formatNumber(s.whisker_high)}${unit}`); if (type === "violin") lines.push("Reported density; width normalized per series"); }
       return `<div style="max-width:240px;white-space:normal;overflow-wrap:anywhere">${lines.map(escape).join("<br/>")}</div>`;
     } },
     series: chartSeries,

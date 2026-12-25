@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { init, type ECharts, type EChartsOption, type ECElementEvent } from "echarts";
+import type { ECharts, EChartsOption, ECElementEvent } from "echarts";
+import { init } from "@/lib/charts/echarts";
 import { useMotionPreference } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { readJobDockEChartsTheme } from "@/lib/charts/echarts-theme";
@@ -14,6 +15,12 @@ export type EChartProps = {
   style?: CSSProperties;
   onClick?: (event: ECElementEvent) => void;
 };
+
+/** Whether a click adds to the selection, as in the rest of the dashboard. */
+export function additiveClick(event: ECElementEvent) {
+  const native = event.event?.event as MouseEvent | undefined;
+  return !!native && (native.ctrlKey || native.metaKey || native.shiftKey);
+}
 
 /** Return a new option; callers retain ownership of their data and settings. */
 export function withReducedMotion(option: EChartsOption, reduced: boolean): EChartsOption {
@@ -30,7 +37,7 @@ export function withReducedMotion(option: EChartsOption, reduced: boolean): ECha
 /** Internal engine boundary. Pass a complete option; updates replace old series. */
 export function EChart({ option, label, theme, renderer = "svg", loading = false, className, style, onClick }: EChartProps) {
   const host = useRef<HTMLDivElement>(null);
-  const instance = useRef<ECharts | null>(null);
+  const instance = useRef<ReturnType<typeof init> | null>(null);
   const loadingTheme = useRef<Record<string, string>>({});
   const reduced = useMotionPreference();
   const latest = useRef({ option, loading, reduced });
@@ -92,11 +99,11 @@ export function EChart({ option, label, theme, renderer = "svg", loading = false
   </div>;
 }
 
-function showLoading(chart: ECharts, reduced: boolean, colors: Record<string, string>) {
+function showLoading(chart: Pick<ECharts, "setOption" | "showLoading" | "hideLoading">, reduced: boolean, colors: Record<string, string>) {
   chart.showLoading("default", { text: "Loading chart", showSpinner: !reduced, ...colors });
 }
 
-function apply(chart: ECharts, { option, loading, reduced }: { option: EChartsOption; loading: boolean; reduced: boolean }, colors: Record<string, string>) {
+function apply(chart: Pick<ECharts, "setOption" | "showLoading" | "hideLoading">, { option, loading, reduced }: { option: EChartsOption; loading: boolean; reduced: boolean }, colors: Record<string, string>) {
   chart.setOption(withReducedMotion(option, reduced), { notMerge: true });
   if (loading) showLoading(chart, reduced, colors);
   else chart.hideLoading();

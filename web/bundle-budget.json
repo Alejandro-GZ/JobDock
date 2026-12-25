@@ -1,0 +1,14 @@
+{
+  "note": "Gzipped kB of JavaScript and CSS. Each area counts what it adds to the initial load. Raise a number only with a reason in the commit.",
+  "areas": {
+    "Initial load": 177,
+    "Overview": 114,
+    "React Flow (resource map)": 88,
+    "Jobs list": 23,
+    "New job form": 90,
+    "Dashboard and its editor": 169,
+    "ECharts": 223,
+    "Recharts and plots": 178,
+    "Command palette": 12
+  }
+}

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ErrorState, StaleNotice } from "@/components/async-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, LayoutTemplate, Pencil, Plus, Star, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -30,21 +32,21 @@ export function MetricsPanel({ job, editMode=false,templateOpen=false,onTemplate
   const dashboards=useQuery({queryKey:["job-dashboards",job.id],queryFn:()=>api.dashboards(job.id)});
   useEffect(()=>{if(dashboards.data&&!activeDashboardID)setActiveDashboardID(dashboards.data.active_dashboard_id)},[dashboards.data,activeDashboardID]);
   const dashboard=useQuery({queryKey:["job-dashboard",job.id,activeDashboardID],queryFn:()=>api.dashboardByID(job.id,activeDashboardID),enabled:!!activeDashboardID});
-  const catalog=useQuery({queryKey:["job-metric-catalog",job.id,job.attempt_id],queryFn:()=>api.metricCatalog(job.id,job.attempt_id),enabled:dashboard.isSuccess});
-  const observableCatalog=useQuery({queryKey:["job-observability-catalog",job.id,job.attempt_id],queryFn:()=>api.observabilityCatalog(job.id,job.attempt_id),enabled:dashboard.isSuccess});
+  const catalog=useQuery({queryKey:["job-metric-catalog",job.id,job.attempt_id],queryFn:()=>api.metricCatalog(job.id,job.attempt_id),enabled:!!dashboard.data});
+  const observableCatalog=useQuery({queryKey:["job-observability-catalog",job.id,job.attempt_id],queryFn:()=>api.observabilityCatalog(job.id,job.attempt_id),enabled:!!dashboard.data});
   useEffect(()=>{const key=`${job.id}:${activeDashboardID}`;if(!dashboard.data||!activeDashboardID||hydratedDashboard.current===key)return;hydratedDashboard.current=key;setDashboardWidgets(dashboard.data.widgets);setDashboardAppearance(dashboard.data.appearance);currentAppearance.current=dashboard.data.appearance??null;currentWidgets.current=structuredClone(dashboard.data.widgets??[]);setReplacement(undefined)},[job.id,activeDashboardID,dashboard.data]);
   const effectiveWidgets=dashboardWidgets===undefined?dashboard.data?.widgets:dashboardWidgets;
   const configuredNames=useMemo(()=>effectiveWidgets==null?null:[...new Set(effectiveWidgets.flatMap(widget=>widget.sources.filter(source=>source.kind==="metric").map(source=>source.name)))],[effectiveWidgets]);
   const snapshotAt=useMemo(()=>Date.now(),[job.id,job.attempt_id,job.started_at,job.finished_at]);
   const resourceQuery=useMemo(()=>seriesQuery(job,"all","auto",snapshotAt),[job.id,job.attempt_id,job.started_at,job.finished_at,snapshotAt]);
   const query = useMemo(() => {const params=new URLSearchParams(resourceQuery);const names=configuredNames??catalog.data?.map(item=>item.name);if(names)for(const name of names.length?names:["__jobdock_no_metric__"])params.append("name",name);return params.toString()}, [configuredNames,catalog.data,resourceQuery]);
-  const metrics = useQuery({ queryKey: ["job-metrics", job.id, query], queryFn: () => api.metrics(job.id, query), staleTime: 30_000,enabled:dashboard.isSuccess&&catalog.isSuccess });
+  const metrics = useQuery({ queryKey: ["job-metrics", job.id, query], queryFn: () => api.metrics(job.id, query), staleTime: 30_000,enabled:!!dashboard.data&&!!catalog.data, placeholderData: (previous, earlier) => sameAttempt(earlier?.queryKey, query) ? previous : undefined });
   const resources = useQuery({ queryKey: ["job-resources", job.id, resourceQuery], queryFn: () => api.resources(job.id, resourceQuery), staleTime: 30_000 });
   const checkpoints=useQuery({queryKey:["job-checkpoints",job.id,job.attempt_id],queryFn:()=>api.checkpoints(job.id,job.attempt_id!),enabled:!!job.attempt_id});
   const progress=useQuery({queryKey:["job-progress",job.id,job.attempt_id],queryFn:()=>api.progress(job.id,job.attempt_id!),enabled:!!job.attempt_id});
   const matrices=useQuery({queryKey:["job-matrices",job.id,job.attempt_id],queryFn:()=>api.matrices(job.id,job.attempt_id!),enabled:!!job.attempt_id});
   const histogramBins=useMemo(()=>Math.max(0,...(effectiveWidgets??[]).filter(widget=>widget.type==="histogram").map(widget=>widget.histogram_bins??0)),[effectiveWidgets]);
-  const distributions=useQuery({queryKey:["job-distributions",job.id,job.attempt_id,histogramBins],queryFn:()=>api.distributions(job.id,job.attempt_id!,histogramBins||undefined),enabled:!!job.attempt_id});
+  const distributions=useQuery({queryKey:["job-distributions",job.id,job.attempt_id,histogramBins],queryFn:()=>api.distributions(job.id,job.attempt_id!,histogramBins||undefined),enabled:!!job.attempt_id,placeholderData:(previous,earlier)=>earlier?.queryKey[2]===job.attempt_id?previous:undefined});
   const snapshotsReady = !!metrics.data && !!resources.data;
   useEffect(() => {
     if (!snapshotsReady || !job.attempt_id || job.finished_at) return;
@@ -69,7 +71,9 @@ export function MetricsPanel({ job, editMode=false,templateOpen=false,onTemplate
   ] as NumericWidgetSource[]).map(item=>({...item,summary:numericSummary(item.points)??undefined})) : [];
   const resourceSeries=allResourceSeries.filter(item => item.points.length > 0);
   const metricSeries:NumericWidgetSource[]=(catalog.data??[]).map(descriptor=>{const series=metrics.data?.series.find(item=>item.name===descriptor.name);return{kind:"metric",name:descriptor.name,title:descriptor.name,unit:series?.unit||descriptor.unit||"unitless",points:series?metricPoints(series.points):[],summary:series?{last:series.last,min:series.min,max:series.max,avg:series.avg??numericSummary(metricPoints(series.points))?.avg??series.last}:undefined,phase:descriptor.phase,tags:series?.tags??descriptor.tags,metadata:(series?.metadata??descriptor.metadata) as Record<string,unknown>|undefined,declared:descriptor.declared,observed:descriptor.observed||!!series?.points.length}});
-  const dashboardReady=dashboard.isSuccess&&catalog.isSuccess&&observableCatalog.isSuccess&&metrics.isSuccess&&resources.isSuccess&&(!job.attempt_id||(checkpoints.isSuccess&&progress.isSuccess&&matrices.isSuccess&&distributions.isSuccess));
+  // Judged by data, not by the last request: a refresh that fails must not take the dashboard away.
+  const required=[dashboards,dashboard,catalog,observableCatalog,metrics,resources,...(job.attempt_id?[checkpoints,progress,matrices,distributions]:[])];
+  const dashboardReady=required.every(item=>item.data!==undefined),failed=required.find(item=>item.isError),retry={error:failed?.error??null,refetch:()=>{for(const item of required)if(item.isError)void item.refetch()}};
   const scheduleSave=useCallback((widgets:DashboardWidget[],appearance:DashboardAppearance|null)=>{if(!activeDashboardID)return;if(saveTimer.current)clearTimeout(saveTimer.current);const pending={jobID:job.id,dashboardID:activeDashboardID,widgets,appearance};pendingSave.current=pending;saveTimer.current=setTimeout(()=>{api.saveDashboard(pending.jobID,pending.widgets,undefined,pending.dashboardID,pending.appearance).then(saved=>queryClient.setQueryData(["job-dashboard",pending.jobID,pending.dashboardID],saved)).catch((error:Error)=>toast.error("Dashboard could not be saved",{description:error.message}));if(pendingSave.current===pending)pendingSave.current=undefined},400)},[activeDashboardID,job.id,queryClient]);
   const saveDashboard=useCallback((widgets:DashboardWidget[])=>{setDashboardWidgets(widgets);currentWidgets.current=structuredClone(widgets);scheduleSave(widgets,currentAppearance.current)},[scheduleSave]);
   const saveAppearance=useCallback((appearance?:DashboardAppearance)=>{const persisted=appearance??null;setDashboardAppearance(appearance);currentAppearance.current=persisted;scheduleSave(currentWidgets.current,persisted)},[scheduleSave]);
@@ -80,12 +84,13 @@ export function MetricsPanel({ job, editMode=false,templateOpen=false,onTemplate
   useEffect(()=>()=>{if(saveTimer.current)clearTimeout(saveTimer.current);const pending=pendingSave.current;if(pending){pendingSave.current=undefined;void api.saveDashboard(pending.jobID,pending.widgets,undefined,pending.dashboardID,pending.appearance).catch(()=>undefined)}},[job.id]);
   const changeDashboard=(dashboardID:string)=>void selectDashboard(dashboardID).catch((error:Error)=>toast.error("Dashboard could not be selected",{description:error.message})),changed=(dashboardID:string)=>{setDashboardWidgets(undefined);setActiveDashboardID(dashboardID);void queryClient.invalidateQueries({queryKey:["job-dashboards",job.id]})};
   return <div className="flex h-full min-h-0 min-w-0">
-    {dashboards.data&&activeDashboardID?<DashboardRail jobID={job.id} attemptID={job.attempt_id} dashboards={dashboards.data} activeID={activeDashboardID} onSelect={changeDashboard} onChanged={changed}/>:<div className="w-11 shrink-0 animate-pulse border-r bg-muted/20"/>}
+    {dashboards.data&&activeDashboardID?<DashboardRail jobID={job.id} attemptID={job.attempt_id} dashboards={dashboards.data} activeID={activeDashboardID} onSelect={changeDashboard} onChanged={changed}/>:<div className="w-11 shrink-0 border-r pr-2"><Skeleton className="size-8"/></div>}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 pl-2">
       {dashboard.data?.fallback_reason&&<p role="status" className="flex shrink-0 items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-300"><TriangleAlert className="size-4"/>{dashboard.data.compatibility==="partially_compatible"?"Unsupported widgets were omitted; the compatible layout remains editable.":"The saved dashboard is incompatible, so JobDock loaded the safe default layout."}</p>}
       {(metrics.data?.truncated || resources.data?.truncated) && <p className="flex shrink-0 items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-300"><TriangleAlert className="size-4"/>The selected range exceeded the point limit. Choose a shorter range.</p>}
-      {(dashboards.isError||dashboard.isError||catalog.isError||observableCatalog.isError||metrics.isError||resources.isError||progress.isError||matrices.isError||distributions.isError||checkpoints.isError)
-        ? <div role="alert" className="grid min-h-[320px] place-items-center rounded-md border border-destructive/30 text-sm text-destructive">The observability dashboard could not be loaded.</div>
+      {failed&&dashboardReady&&<StaleNotice query={retry} name="the dashboard data"/>}
+      {failed&&!dashboardReady
+        ? <ErrorState query={retry} name="the dashboard" className="min-h-[320px] rounded-md border border-destructive/30"/>
         : <div className="min-h-0 flex-1"><ObservabilityDashboard key={activeDashboardID} jobID={job.id} attemptID={job.attempt_id??"unassigned"} ready={dashboardReady} numericSources={[...metricSeries,...resourceSeries]} observableSources={observableCatalog.data?.items} progress={progress.data} matrices={matrices.data??[]} distributions={distributions.data??[]} markers={markers} initialWidgets={dashboard.data?.widgets} dashboardAppearance={dashboardAppearance} onDashboardAppearanceChange={saveAppearance} onWidgetsChange={saveDashboard} onWidgetsReady={rememberWidgets} replacement={replacement} editMode={editMode}/></div>
       }
       {job.attempt_id&&<DashboardTemplatePicker open={templateOpen} onOpenChange={onTemplateOpenChange} jobID={job.id} attemptID={job.attempt_id} currentWidgets={currentWidgets.current} currentMaterialization={dashboard.data?.materialized_from} onApply={replaceDashboard}/>}
@@ -120,6 +125,8 @@ function DashboardRail({jobID,attemptID,dashboards,activeID,onSelect,onChanged}:
   </aside>;
 }
 
+/** Adding a series changes the request, not the attempt: keep the values shown until the new ones arrive. */
+function sameAttempt(key:readonly unknown[]|undefined,query:string){return typeof key?.[2]==="string"&&new URLSearchParams(key[2]).get("attempt_id")===new URLSearchParams(query).get("attempt_id")}
 function uniqueCopyName(name:string,items:DashboardSummary[]){const names=new Set(items.map(item=>item.name.toLowerCase()));for(let index=1;index<100;index++){const candidate=index===1?`${name} copy`:`${name} copy ${index}`;if(!names.has(candidate.toLowerCase()))return candidate}return `${name} copy ${Date.now()}`}
 function dashboardInitials(name:string){const words=name.trim().split(/\s+/).filter(Boolean);return(words.length>1?words.slice(0,2).map(word=>word[0]).join(""):name.slice(0,2)).toUpperCase()||"DB"}
 

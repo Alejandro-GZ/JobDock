@@ -28,7 +28,7 @@ const nodeTypes = { topology: TopologyCard };
 
 export function buildTopology(resourceNodes: ResourceNode[], jobs: Job[], userId: string, seen: Record<string, string>) {
   const selected = diagramJobs(jobs, userId, seen), contentHeight = Math.max(resourceNodes.length, selected.length, 1) * 96, dockY = Math.max(40, contentHeight / 2);
-  const resources: TopologyNode[] = resourceNodes.map((node, index) => ({ id: `resource-${node.id}`, type: "topology", position: { x: 20, y: 20 + index * 96 }, data: { kind: "resource", label: node.name, href: `/nodes?node=${node.id}`, status: node.status, heartbeat: node.last_heartbeat, node } }));
+  const resources: TopologyNode[] = resourceNodes.map((node, index) => ({ id: `resource-${node.id}`, type: "topology", position: { x: 20, y: 20 + index * 96 }, data: { kind: "resource", label: node.name, href: `/nodes/${node.id}`, status: node.status, heartbeat: node.last_heartbeat, node } }));
   const dock: TopologyNode = { id: "dock", type: "topology", position: { x: 380, y: dockY }, data: { kind: "dock", label: "Dock" } };
   const jobNodes: TopologyNode[] = selected.map((job, index) => ({ id: `job-${job.id}`, type: "topology", position: { x: 730, y: 20 + index * 96 }, data: { kind: "job", label: job.spec.name, href: `/jobs/${job.id}`, status: job.status, job, unseen: isJobUnseen(job, seen) } }));
   const edges: Edge[] = [...resourceNodes.map(node => ({ id: `resource-${node.id}-dock`, source: `resource-${node.id}`, target: "dock", animated: node.status === "ONLINE", style: { strokeWidth: 1.5 } })), ...selected.map(job => ({ id: `dock-job-${job.id}`, source: "dock", target: `job-${job.id}`, animated: ["ASSIGNED", "PULLING_IMAGE", "STARTING", "RUNNING", "STOPPING"].includes(job.status), style: { strokeWidth: 1.5 } }))];
