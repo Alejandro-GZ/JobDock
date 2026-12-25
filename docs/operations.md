@@ -57,10 +57,17 @@ The supplied Compose deployment runs one build at a time through
 the server/builder control network from the builder/BuildKit network. Configure
 the execution boundary with:
 
-- `JOBDOCK_BUILD_CPU_LIMIT` (default `2.0` CPUs);
+- `JOBDOCK_BUILD_CPU_LIMIT` (default `0`, no cap: builds use idle CPUs at half the
+  scheduling weight of other containers; set a number such as `2.0` to cap them);
 - `JOBDOCK_BUILD_MEMORY_LIMIT` (default `4g`);
 - `JOBDOCK_BUILD_PID_LIMIT` (default `1024`);
-- `JOBDOCK_BUILD_CACHE_LIMIT_MB` (default `20480` MiB, enforced by BuildKit GC);
+- `JOBDOCK_BUILD_CACHE_LIMIT_MB` (default `20480` MiB, enforced by BuildKit GC; up to
+  half of it keeps pip, uv, npm and similar downloads for 30 days);
+- `JOBDOCK_BUILD_COMPRESSION` (default `zstd`; also `gzip` or `uncompressed`). Loading
+  zstd images requires Docker Engine 23 or newer on every node; use `gzip` otherwise;
+- `JOBDOCK_BUILD_FAST_PYTHON` (default `true`). Railpack projects that install a plain
+  requirements file use uv. pip is used when the project configures indexes or other
+  resolution settings, and as a fallback if uv fails;
 - `JOBDOCK_BUILD_TIMEOUT` (default `30m`);
 - `JOBDOCK_MAX_BUILD_ARTIFACT_BYTES` (default `20 GiB`);
 - `JOBDOCK_BUILD_ARTIFACT_RETENTION` (default `30 days` for unreferenced artifacts).
@@ -72,6 +79,14 @@ Keep both persistent across ordinary restarts. If the server restarts, the
 assignment lease and build status remain in SQLite. If the builder restarts, it
 reclaims its assignment and repeats the BuildKit solve against the persistent
 cache instead of creating a second build record.
+
+Agents keep managed images they have verified and reuse them, so later jobs with the
+same build skip the download. An image unused for `JOBDOCK_AGENT_IMAGE_RETENTION`
+(agent setting, default `168h`; `0` keeps them) is removed from the node and
+downloaded again when needed. Images in use by a container are not removed.
+
+To see what a slow start is waiting for, open the build log: it ends with the time
+spent building and publishing. The agent log records how long each image load took.
 
 Verify the security boundary after deployment:
 

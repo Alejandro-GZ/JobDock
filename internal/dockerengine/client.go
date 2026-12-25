@@ -220,6 +220,62 @@ func (c *Client) ImageDigest(ctx context.Context, image string) string {
 	return data.ID
 }
 
+// ImageID returns the content-addressed ID of a local image, or "" if absent.
+func (c *Client) ImageID(ctx context.Context, image string) string {
+	response, err := c.request(ctx, "GET", "/images/"+url.PathEscape(image)+"/json", nil, nil)
+	if err != nil {
+		return ""
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 {
+		return ""
+	}
+	var data struct {
+		ID string `json:"Id"`
+	}
+	if json.NewDecoder(response.Body).Decode(&data) != nil {
+		return ""
+	}
+	return data.ID
+}
+
+// ImageTags lists the local tags matching a Docker reference filter.
+func (c *Client) ImageTags(ctx context.Context, reference string) ([]string, error) {
+	filters, _ := json.Marshal(map[string][]string{"reference": {reference}})
+	response, err := c.request(ctx, "GET", "/images/json?filters="+url.QueryEscape(string(filters)), nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 {
+		return nil, apiError(response)
+	}
+	var images []struct {
+		RepoTags []string `json:"RepoTags"`
+	}
+	if err = json.NewDecoder(response.Body).Decode(&images); err != nil {
+		return nil, err
+	}
+	var tags []string
+	for _, image := range images {
+		tags = append(tags, image.RepoTags...)
+	}
+	return tags, nil
+}
+
+// RemoveImage untags an image without force, so images in use are kept.
+func (c *Client) RemoveImage(ctx context.Context, image string) error {
+	response, err := c.request(ctx, "DELETE", "/images/"+url.PathEscape(image), nil, nil)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 && response.StatusCode != 404 {
+		return apiError(response)
+	}
+	return nil
+}
+
 func (c *Client) Create(ctx context.Context, options CreateOptions) (string, error) {
 	body := createRequest(options)
 	data, _ := json.Marshal(body)

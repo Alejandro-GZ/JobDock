@@ -63,7 +63,7 @@ func (c *client) downloadSource(ctx context.Context, work domain.BuildWork, dest
 	if err != nil {
 		return err
 	}
-	response, err := c.http.Do(request)
+	response, err := (&http.Client{}).Do(request) // Bounded by the build timeout, not the control-plane timeout.
 	if err != nil {
 		return err
 	}

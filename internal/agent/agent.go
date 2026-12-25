@@ -32,6 +32,8 @@ func Version() string { return version }
 const minimumEmptyPollInterval = 250 * time.Millisecond
 
 type Agent struct {
+	imageCacheMu        sync.Mutex
+	imageLocks          map[string]*imageLock
 	config              config.Agent
 	log                 *slog.Logger
 	docker              *dockerengine.Client
@@ -63,6 +65,11 @@ type runtimeAssignment struct {
 	eventMu        sync.Mutex         `json:"-"`
 	checkpointMu   sync.Mutex         `json:"-"`
 	cancel         context.CancelFunc `json:"-"`
+}
+
+type imageLock struct {
+	mu    sync.Mutex
+	users int
 }
 
 type pollResponse struct {
@@ -118,6 +125,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.log.Info("agent_authenticated", "node_id", a.nodeID)
 	go a.gpuTelemetryLoop(ctx)
 	go a.heartbeatLoop(ctx)
+	go a.imageCacheLoop(ctx)
 	if err := a.reconcile(ctx); err != nil {
 		a.log.Warn("reconciliation_failed", "error", err)
 	}
@@ -443,7 +451,7 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 		digest := ""
 		var err error
 		if _, _, managed, _ := domain.ParseManagedArtifactReference(record.Spec.Image); managed {
-			runtimeImage, digest, err = a.loadManagedArtifact(ctx, record, jobDir)
+			runtimeImage, digest, err = a.loadManagedArtifact(ctx, record)
 		} else {
 			err = a.docker.Pull(ctx, record.Spec.Image, record.RegistryAuth)
 			if err == nil {

@@ -45,7 +45,18 @@ func (b *BuildKit) Build(ctx context.Context, work domain.BuildWork, projectDir,
 			return "", err
 		}
 		defer os.RemoveAll(planDir)
-		if err = os.WriteFile(filepath.Join(planDir, "railpack-plan.json"), work.Plan.Plan, 0o440); err != nil {
+		plan := []byte(work.Plan.Plan)
+		if b.config.FastPythonInstall {
+			accelerated, changed, accelerateErr := acceleratePythonInstall(plan)
+			if accelerateErr != nil {
+				return "", accelerateErr
+			}
+			if changed {
+				plan = accelerated
+				_, _ = fmt.Fprintln(logs, "JobDock installs Python requirements with uv, falling back to pip (JOBDOCK_BUILD_FAST_PYTHON=false disables this)")
+			}
+		}
+		if err = os.WriteFile(filepath.Join(planDir, "railpack-plan.json"), plan, 0o440); err != nil {
 			return "", err
 		}
 		args = append(args, "--frontend=gateway.v0", "--opt", "source="+b.config.RailpackFrontend, "--local", "context="+projectDir, "--local", "dockerfile="+planDir)
@@ -75,7 +86,7 @@ func (b *BuildKit) Build(ctx context.Context, work domain.BuildWork, projectDir,
 	default:
 		return "", fmt.Errorf("unsupported build mode %q", work.Build.Mode)
 	}
-	args = append(args, "--output", "type=docker,name="+managedRuntimeImage(work.Build.ID)+",dest="+partialPath, "--metadata-file", metadataPath)
+	args = append(args, "--output", dockerOutput(b.config.LayerCompression, managedRuntimeImage(work.Build.ID), partialPath), "--metadata-file", metadataPath)
 	command := exec.CommandContext(ctx, b.config.BuildctlBinary, args...)
 	command.Stdout, command.Stderr = logs, logs
 	command.Env = minimalEnvironment()
@@ -103,6 +114,21 @@ func (b *BuildKit) Build(ctx context.Context, work domain.BuildWork, projectDir,
 		return "", err
 	}
 	return digest, nil
+}
+
+// dockerOutput selects how newly created layers are packed. Compression runs
+// inside BuildKit and dominated exports of large Python environments, while base
+// layers keep the encoding they were pulled with.
+func dockerOutput(compression, image, destination string) string {
+	output := "type=docker,name=" + image + ",dest=" + destination
+	switch compression {
+	case "", "gzip":
+		return output
+	case "zstd":
+		return output + ",compression=zstd,compression-level=1,oci-mediatypes=true"
+	default:
+		return output + ",compression=" + compression
+	}
 }
 
 func sourcePath(root, relative string) (string, error) {

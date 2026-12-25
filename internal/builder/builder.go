@@ -95,14 +95,16 @@ func (b *Builder) execute(parent context.Context, work domain.BuildWork) {
 		artifactPath := filepath.Join(b.config.StateDir, "artifacts", work.Build.ID+".image.tar")
 		_, _ = fmt.Fprintf(writer, "\nJobDock builder %s started %s build\n", b.client.builderID, work.Build.Mode)
 		var digest string
+		started := time.Now()
 		digest, err = b.executor.Build(buildCtx, work, projectDir, artifactPath, writer)
 		if err == nil {
-			_, _ = fmt.Fprintf(writer, "\nBuild completed with digest %s; publishing managed artifact\n", digest)
+			_, _ = fmt.Fprintf(writer, "\nBuild completed in %s with digest %s; publishing managed artifact\n", time.Since(started).Round(100*time.Millisecond), digest)
+			publishStarted := time.Now()
 			publishCtx, publishCancel := context.WithTimeout(context.WithoutCancel(parent), b.config.BuildTimeout)
 			_, err = b.client.uploadArtifact(publishCtx, work.Assignment.ID, artifactPath, digest, managedRuntimeImage(work.Build.ID))
 			publishCancel()
 			if err == nil {
-				_, _ = fmt.Fprintln(writer, "Managed artifact published and verified")
+				_, _ = fmt.Fprintf(writer, "Managed artifact published and verified in %s\n", time.Since(publishStarted).Round(100*time.Millisecond))
 				cancel()
 				<-uploadDone
 				_ = logFile.Close()

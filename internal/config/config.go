@@ -52,21 +52,27 @@ type Agent struct {
 	Labels            map[string]string
 	AllowInsecureHTTP bool
 	GPUMode           string
+	// ImageRetention evicts managed images unused for this long; 0 keeps them.
+	ImageRetention time.Duration
 }
 
 type Builder struct {
-	ServerURL         string
-	Token             string
-	StateDir          string
-	WorkspaceDir      string
-	BuildctlBinary    string
-	BuildkitAddress   string
-	PollInterval      time.Duration
-	Lease             time.Duration
-	BuildTimeout      time.Duration
-	MaxSourceBytes    int64
-	MaxArtifactBytes  int64
-	RailpackFrontend  string
+	ServerURL        string
+	Token            string
+	StateDir         string
+	WorkspaceDir     string
+	BuildctlBinary   string
+	BuildkitAddress  string
+	PollInterval     time.Duration
+	Lease            time.Duration
+	BuildTimeout     time.Duration
+	MaxSourceBytes   int64
+	MaxArtifactBytes int64
+	RailpackFrontend string
+	// LayerCompression applies to layers created by a build, not to base layers.
+	LayerCompression string
+	// FastPythonInstall lets Railpack pip installs use uv, falling back to pip.
+	FastPythonInstall bool
 	AllowInsecureHTTP bool
 }
 
@@ -175,10 +181,15 @@ func LoadBuilder() (Builder, error) {
 		MaxSourceBytes:    envInt64("JOBDOCK_MAX_INPUT_BYTES", 10<<30),
 		MaxArtifactBytes:  envInt64("JOBDOCK_MAX_BUILD_ARTIFACT_BYTES", 20<<30),
 		RailpackFrontend:  env("JOBDOCK_RAILPACK_FRONTEND", "ghcr.io/railwayapp/railpack-frontend:v0.36.0"),
+		LayerCompression:  strings.ToLower(env("JOBDOCK_BUILD_COMPRESSION", "zstd")),
+		FastPythonInstall: envBool("JOBDOCK_BUILD_FAST_PYTHON", true),
 		AllowInsecureHTTP: envBool("JOBDOCK_ALLOW_INSECURE_HTTP", false),
 	}
 	if len(c.Token) < 32 {
 		return c, errors.New("JOBDOCK_BUILDER_TOKEN must contain at least 32 characters")
+	}
+	if c.LayerCompression != "uncompressed" && c.LayerCompression != "gzip" && c.LayerCompression != "zstd" {
+		return c, errors.New("JOBDOCK_BUILD_COMPRESSION must be uncompressed, gzip, or zstd")
 	}
 	if c.PollInterval <= 0 || c.Lease <= c.PollInterval || c.BuildTimeout <= 0 || c.MaxSourceBytes <= 0 || c.MaxArtifactBytes <= 0 {
 		return c, errors.New("builder intervals and storage limits are invalid")
@@ -190,6 +201,9 @@ func LoadBuilder() (Builder, error) {
 }
 
 func LoadAgent() (Agent, error) {
+	if err := validateDurationEnvironment("JOBDOCK_AGENT_IMAGE_RETENTION"); err != nil {
+		return Agent{}, err
+	}
 	c := Agent{
 		ServerURL:         strings.TrimRight(env("JOBDOCK_SERVER_URL", "http://jobdock-server:8080"), "/"),
 		Token:             env("JOBDOCK_AGENT_TOKEN", ""),
@@ -201,6 +215,10 @@ func LoadAgent() (Agent, error) {
 		Labels:            parseLabels(env("JOBDOCK_NODE_LABELS", "")),
 		AllowInsecureHTTP: envBool("JOBDOCK_ALLOW_INSECURE_HTTP", false),
 		GPUMode:           strings.ToLower(env("JOBDOCK_GPU_MODE", "auto")),
+		ImageRetention:    envDuration("JOBDOCK_AGENT_IMAGE_RETENTION", 7*24*time.Hour),
+	}
+	if c.ImageRetention < 0 {
+		return c, errors.New("JOBDOCK_AGENT_IMAGE_RETENTION must not be negative")
 	}
 	if c.GPUMode != "auto" && c.GPUMode != "required" && c.GPUMode != "disabled" {
 		return c, errors.New("JOBDOCK_GPU_MODE must be auto, required, or disabled")
@@ -276,7 +294,7 @@ func validateServerEnvironment() error {
 }
 
 func validateBuilderEnvironment() error {
-	if err := validateBoolEnvironment("JOBDOCK_ALLOW_INSECURE_HTTP"); err != nil {
+	if err := validateBoolEnvironment("JOBDOCK_ALLOW_INSECURE_HTTP", "JOBDOCK_BUILD_FAST_PYTHON"); err != nil {
 		return err
 	}
 	if err := validateDurationEnvironment("JOBDOCK_BUILDER_POLL_INTERVAL", "JOBDOCK_BUILDER_LEASE", "JOBDOCK_BUILD_TIMEOUT"); err != nil {

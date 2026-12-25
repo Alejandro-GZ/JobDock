@@ -61,6 +61,8 @@ services:
       JOBDOCK_BUILD_TIMEOUT: "${JOBDOCK_BUILD_TIMEOUT:-30m}"
       JOBDOCK_MAX_INPUT_BYTES: "${JOBDOCK_MAX_INPUT_BYTES:-10737418240}"
       JOBDOCK_MAX_BUILD_ARTIFACT_BYTES: "${JOBDOCK_MAX_BUILD_ARTIFACT_BYTES:-21474836480}"
+      JOBDOCK_BUILD_COMPRESSION: "${JOBDOCK_BUILD_COMPRESSION:-}"
+      JOBDOCK_BUILD_FAST_PYTHON: "${JOBDOCK_BUILD_FAST_PYTHON:-true}"
       JOBDOCK_RAILPACK_FRONTEND: "${JOBDOCK_RAILPACK_FRONTEND:-ghcr.io/railwayapp/railpack-frontend:v0.36.0}"
     volumes:
       - jobdock-builder-data:/var/lib/jobdock-builder
@@ -78,18 +80,40 @@ services:
     profiles: ["builder"]
     image: moby/buildkit:v0.30.0-rootless
     restart: unless-stopped
-    command:
-      - --addr
-      - tcp://0.0.0.0:1234
-      - --oci-worker-no-process-sandbox
-      - --oci-worker-gc
-      - --oci-worker-gc-keepstorage
-      - "${JOBDOCK_BUILD_CACHE_LIMIT_MB:-20480}"
+    # BuildKit's default policy caps all package caches together at 512 MB, so one
+    # large wheel evicts every pip/npm download. Give them half of the configured
+    # limit instead. The daemon does not accept this policy as flags.
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        limit="$$JOBDOCK_BUILD_CACHE_LIMIT_MB"
+        cat > /tmp/buildkitd.toml <<EOF
+        [worker.oci]
+        gc = true
+        [[worker.oci.gcpolicy]]
+        filters = ["type==source.local,type==source.git.checkout"]
+        keepDuration = "48h"
+        maxUsedSpace = "1GB"
+        [[worker.oci.gcpolicy]]
+        filters = ["type==exec.cachemount"]
+        keepDuration = "720h"
+        maxUsedSpace = "$$((limit / 2))MB"
+        [[worker.oci.gcpolicy]]
+        maxUsedSpace = "$${limit}MB"
+        [[worker.oci.gcpolicy]]
+        all = true
+        maxUsedSpace = "$${limit}MB"
+        EOF
+        exec rootlesskit buildkitd --config /tmp/buildkitd.toml --addr tcp://0.0.0.0:1234 --oci-worker-no-process-sandbox
     environment:
       BUILDKITD_FLAGS: ""
+      JOBDOCK_BUILD_CACHE_LIMIT_MB: "${JOBDOCK_BUILD_CACHE_LIMIT_MB:-20480}"
     volumes:
       - jobdock-buildkit-data:/home/user/.local/share/buildkit
-    cpus: "${JOBDOCK_BUILD_CPU_LIMIT:-2.0}"
+    # 0 lets builds use idle CPUs; the lower weight yields to running jobs.
+    cpus: "${JOBDOCK_BUILD_CPU_LIMIT:-0}"
+    cpu_shares: 512
     mem_limit: "${JOBDOCK_BUILD_MEMORY_LIMIT:-4g}"
     pids_limit: ${JOBDOCK_BUILD_PID_LIMIT:-1024}
     security_opt:

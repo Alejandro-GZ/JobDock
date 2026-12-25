@@ -9,6 +9,7 @@ services:
       JOBDOCK_NODE_LABELS: "${JOBDOCK_NODE_LABELS:-}"
       JOBDOCK_ALLOW_INSECURE_HTTP: "${JOBDOCK_ALLOW_INSECURE_HTTP:-false}"
       JOBDOCK_GPU_MODE: "${JOBDOCK_GPU_MODE:-auto}"
+      JOBDOCK_AGENT_IMAGE_RETENTION: "${JOBDOCK_AGENT_IMAGE_RETENTION:-}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/jobdock-agent:/var/lib/jobdock-agent
