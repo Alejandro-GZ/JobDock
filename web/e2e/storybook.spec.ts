@@ -412,7 +412,7 @@ test("DataGrid filters, paginates and updates sort", async ({ page }, info) => {
   await page.getByLabel("Filter label").fill("cat");
   await expect(page.getByText("12 rows", { exact: true })).toBeVisible();
   await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
-  expect(queries.at(-1)?.getAll("filter")).toEqual(["label=cat"]);
+  expect(queries.at(-1)?.getAll("search")).toEqual(["label=cat"]);
   expect(queries.at(-1)?.get("offset")).toBe("0");
   await page.getByRole("button", { name: "score", exact: true }).click();
   await expect(page.getByRole("columnheader", { name: /^score/ })).toHaveAttribute("aria-sort", "ascending");

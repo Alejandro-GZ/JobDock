@@ -16,9 +16,10 @@ export const tableHandlers = [http.get("/api/v1/jobs/story-job/tables", async ({
   const source = fixtureTable(name);
   if (!source) return HttpResponse.json({ detail: "Unknown Storybook table fixture" }, { status: 404 });
   let rows = [...source.items];
-  for (const filter of params.getAll("filter")) {
-    const separator = filter.indexOf("="), key = filter.slice(0, separator), value = filter.slice(separator + 1).toLowerCase();
-    rows = rows.filter(row => String(row.values[key] ?? "").toLowerCase().includes(value));
+  // Like the server: "filter" is exact, "search" matches part of the text.
+  for (const parameter of ["filter", "search"]) for (const filter of params.getAll(parameter)) {
+    const separator = filter.indexOf("="), key = filter.slice(0, separator), value = filter.slice(separator + 1);
+    rows = rows.filter(row => { const text = String(row.values[key] ?? ""); return parameter === "filter" ? text === value : text.toLowerCase().includes(value.toLowerCase()); });
   }
   const sort = params.get("sort"), direction = params.get("order") === "desc" ? -1 : 1;
   if (sort) rows.sort((a, b) => {
