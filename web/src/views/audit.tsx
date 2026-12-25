@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/api";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/list-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -94,7 +95,7 @@ export function Audit() {
         <Button variant="ghost" size="sm" className="h-9" disabled={!hasFilters} onClick={clearFilters}><RotateCcw className="size-3.5" /><span className="xl:sr-only">Clear filters</span></Button>
       </div>
     </div>
-    {events.isPending ? <AuditSkeleton /> : events.isError ? <EmptyState icon={ScrollText} title="Audit trail unavailable" detail={(events.error as Error).message} action={<Button variant="outline" size="sm" onClick={() => events.refetch()}>Try again</Button>} /> : items.length === 0 ? <EmptyState icon={Search} title={hasFilters ? "No matching activity" : "No audit activity yet"} detail={hasFilters ? "Adjust or clear the current filters." : "Administrative actions will appear here."} action={hasFilters ? <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button> : undefined} /> : <div className="space-y-5">
+    {events.isPending ? <AuditSkeleton /> : events.isError ? <Framed><EmptyState icon={ScrollText} title="Audit trail unavailable" detail={(events.error as Error).message} action={<Button variant="outline" size="sm" onClick={() => events.refetch()}>Try again</Button>} /></Framed> : items.length === 0 ? <Framed><EmptyState icon={Search} title={hasFilters ? "No matching activity" : "No audit activity yet"} detail={hasFilters ? "Adjust or clear the current filters." : "Administrative actions will appear here."} action={hasFilters ? <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button> : undefined} /></Framed> : <div className="space-y-5">
       {grouped.map(group => <section key={group.label} aria-labelledby={`audit-${group.key}`}><div className="mb-1.5 flex items-center gap-3"><h2 id={`audit-${group.key}`} className="shrink-0 text-xs font-semibold text-muted-foreground">{group.label}</h2><div className="h-px flex-1 bg-border" /></div><div className="overflow-hidden rounded-lg border bg-background">{group.events.map((event, index) => <AuditRow key={event.id} event={event} last={index === group.events.length - 1} onOpen={() => setSelected(event)} />)}</div></section>)}
       {events.hasNextPage && <div className="flex justify-center"><Button variant="outline" size="sm" disabled={events.isFetchingNextPage} onClick={() => events.fetchNextPage()}>{events.isFetchingNextPage ? "Loading…" : "Load older events"}</Button></div>}
     </div>}
@@ -141,7 +142,7 @@ function MetadataValue({ value }: { value: unknown }): ReactNode {
   return String(value);
 }
 
-function EmptyState({ icon: Icon, title, detail, action }: { icon: LucideIcon; title: string; detail: string; action?: ReactNode }) { return <div className="grid min-h-64 place-items-center rounded-lg border border-dashed"><div className="flex max-w-sm flex-col items-center text-center"><Icon className="mb-3 size-7 text-muted-foreground" /><h2 className="text-sm font-medium">{title}</h2><p className="mt-1 text-xs text-muted-foreground">{detail}</p>{action && <div className="mt-4">{action}</div>}</div></div>; }
+function Framed({ children }: { children: ReactNode }) { return <div className="rounded-lg border border-dashed">{children}</div>; }
 function AuditSkeleton() { return <div className="space-y-2 rounded-lg border p-3">{Array.from({ length: 7 }, (_, index) => <div key={index} className="flex items-center gap-3 py-2"><Skeleton className="size-8 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-2.5 w-1/3" /></div><Skeleton className="h-3 w-14" /></div>)}</div>; }
 
 function actionIcon(event: AuditEvent): LucideIcon | undefined { if (event.action === "user.create" || event.action === "user.bootstrap") return UserPlus; if (event.action === "auth.login") return CircleUserRound; if (event.action.includes("credential") || event.action.includes("pat.")) return KeyRound; if (event.action === "dashboard.report.export") return Clipboard; if (event.action.startsWith("job.")) return Box; return undefined; }

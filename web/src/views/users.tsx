@@ -6,15 +6,16 @@ import { setServerFormError } from "@/lib/form-errors";
 import { createUserSchema, createUserDefaults, type CreateUserValues } from "@/lib/forms/create-user";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Plus } from "lucide-react";
+import { Activity, Plus, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api";
+import { EmptyState, TableState } from "@/components/list-state";
+import { TimeAgo } from "@/components/time-ago";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { relative } from "@/lib/utils";
 
 export function Users() {
   const [open, setOpen] = useState(false);
@@ -47,5 +48,17 @@ export function Users() {
       </form>
     </DialogContent>
   </Dialog>;
-  return <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>User</TableHead><TableHead>Role</TableHead><TableHead>Last seen</TableHead><TableHead>Jobs running</TableHead><TableHead>Created</TableHead><TableHead className="text-right">{createControl}</TableHead></TableRow></TableHeader><TableBody>{(users.data ?? []).map(user => <TableRow key={user.id}><TableCell><div className="flex items-center gap-2.5"><span className="grid size-8 place-items-center rounded-full bg-muted text-xs font-semibold uppercase">{user.username.slice(0, 2)}</span><div><p className="font-medium">{user.username}</p><p className="font-mono text-[10px] text-muted-foreground">{user.id.slice(0, 12)}</p></div></div></TableCell><TableCell><Badge variant="outline" className="capitalize">{user.role}</Badge></TableCell><TableCell><span title={user.last_seen_at ? new Date(user.last_seen_at).toLocaleString() : "No recorded activity"}>{user.last_seen_at ? relative(user.last_seen_at) : "Never"}</span></TableCell><TableCell><div className="flex items-center gap-2"><Activity className={`size-3.5 ${(user.jobs_running ?? 0) > 0 ? "text-emerald-500" : "text-muted-foreground"}`}/><span className="tabular-nums">{user.jobs_running ?? 0}</span></div></TableCell><TableCell>{relative(user.created_at)}</TableCell><TableCell/></TableRow>)}</TableBody></Table></div>;
+  return <div className="overflow-hidden rounded-md border bg-card"><Table>
+    <TableHeader><TableRow><TableHead>User</TableHead><TableHead>Role</TableHead><TableHead className="hidden md:table-cell">Last seen</TableHead><TableHead className="hidden sm:table-cell">Jobs running</TableHead><TableHead className="hidden lg:table-cell">Created</TableHead><TableHead className="text-right">{createControl}</TableHead></TableRow></TableHeader>
+    <TableBody>
+      {(users.data ?? []).map(user => <TableRow key={user.id}>
+        <TableCell><div className="flex items-center gap-2.5"><span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold uppercase text-primary">{user.username.slice(0, 2)}</span><div className="min-w-0"><p className="truncate font-medium">{user.username}</p><p className="font-mono text-xs text-muted-foreground">{user.id.slice(0, 12)}</p></div></div></TableCell>
+        <TableCell><Badge variant={user.role === "admin" ? "default" : "outline"} className="capitalize">{user.role}</Badge></TableCell>
+        <TableCell className="hidden md:table-cell"><TimeAgo value={user.last_seen_at}/></TableCell>
+        <TableCell className="hidden sm:table-cell"><div className="flex items-center gap-2"><Activity className={`size-3.5 ${(user.jobs_running ?? 0) > 0 ? "text-emerald-500" : "text-muted-foreground"}`}/><span className="tabular-nums">{user.jobs_running ?? 0}</span></div></TableCell>
+        <TableCell className="hidden lg:table-cell"><TimeAgo value={user.created_at}/></TableCell>
+        <TableCell/>
+      </TableRow>)}
+      <TableState query={users} count={users.data?.length ?? 0} columns={6} name="users" empty={<EmptyState icon={UsersIcon} title="No users yet"/>}/>
+    </TableBody></Table></div>;
 }

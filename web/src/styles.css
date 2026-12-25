@@ -84,3 +84,6 @@ code, pre { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 .animate-heartbeat { animation:heartbeat .75s ease-out 1; }
 .react-flow__node-topology { transition: transform .32s cubic-bezier(.2,.85,.35,1.25); }
 .react-flow__node-topology.dragging { transition: none; }
+
+/* React Flow ships light-only controls. */
+.react-flow { --xy-controls-button-background-color: var(--background); --xy-controls-button-background-color-hover: var(--accent); --xy-controls-button-color: var(--foreground); --xy-controls-button-color-hover: var(--foreground); --xy-controls-button-border-color: var(--border); }

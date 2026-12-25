@@ -311,6 +311,10 @@ Each completed point gets its own verified commit.
   library, undo/redo, duplicate, temporary time range, shared crosshair, expand and
   CSV export. Very small values no longer read as 0. See
   [Dashboard layout engine](dashboard-rgl-integration.md).
+- General UI pass (outside the numbered plan): readable statuses, relative dates,
+  row action menus, shared loading/empty/error states, revoke confirmation for
+  tokens, a build log that follows output, and list pages that fit on mobile. List
+  pages keep their action in the table header and have no title, as decided earlier.
 - Next: point 40 — evaluate dnd-kit for the widget palette.
 
 Points 40–61 remain pending. CI execution on GitHub will be confirmed after push;
