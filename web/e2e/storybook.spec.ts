@@ -204,9 +204,13 @@ for (const sizing of ["fixed", "dynamic"]) {
     const header = await area.locator("thead").boundingBox(), box = await area.boundingBox();
     expect(Math.abs(header!.y - box!.y)).toBeLessThan(2);
     await page.setViewportSize({ width: 390, height: 844 });
-    await area.evaluate(el => { el.style.maxHeight = "280px"; el.scrollTop = 0; });
-    await expect(rows.first()).toHaveAttribute("data-index", "0");
+    await area.evaluate(el => { el.style.maxHeight = "280px"; });
     await expect.poll(() => area.evaluate(el => el.clientHeight)).toBe(280);
+    // Rewrapped rows are remeasured after the resize, which can shift one absolute jump.
+    await expect(async () => {
+      await area.evaluate(el => { el.scrollTop = 0; });
+      await expect(rows.first()).toHaveAttribute("data-index", "0", { timeout: 500 });
+    }).toPass({ timeout: 5000 });
     // Native table flow must remain contiguous after dynamic wrapping/measurement.
     const bounds = await rows.evaluateAll(elements => elements.map(el => ({ top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom })));
     for (let i = 1; i < bounds.length; i++) expect(Math.abs(bounds[i].top - bounds[i-1].bottom)).toBeLessThan(2);

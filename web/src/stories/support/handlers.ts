@@ -1,11 +1,19 @@
 import { delay, http, HttpResponse } from "msw";
 import { fixtureError, tableFactories } from "@/test/fixtures";
+import type { TablePage } from "@/types";
+
+// Pages of one table share its rows; large fixtures are too slow to rebuild per request.
+const built = new Map<string, TablePage>();
+function fixtureTable(name: string) {
+  if (!built.has(name) && Object.hasOwn(tableFactories, name)) built.set(name, tableFactories[name]());
+  return built.get(name);
+}
 
 export const tableHandlers = [http.get("/api/v1/jobs/story-job/tables", async ({ request }) => {
   const params = new URL(request.url).searchParams, name = params.get("name") ?? "";
   if (name === "fixture-loading") { await delay("infinite"); return HttpResponse.json({}); }
   if (name === "fixture-error") return HttpResponse.json({ code: fixtureError.code, detail: fixtureError.detail }, { status: fixtureError.status });
-  const source = Object.hasOwn(tableFactories, name) ? tableFactories[name]() : undefined;
+  const source = fixtureTable(name);
   if (!source) return HttpResponse.json({ detail: "Unknown Storybook table fixture" }, { status: 404 });
   let rows = [...source.items];
   for (const filter of params.getAll("filter")) {
