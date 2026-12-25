@@ -5,6 +5,8 @@ export default defineConfig({
   fullyParallel: true, workers: process.env.CI ? 3 : 2, forbidOnly: Boolean(process.env.CI),
   // Tracing every test costs 15% on a small runner, so CI traces a second attempt. Passing then still fails the run.
   retries: process.env.CI ? 1 : 0, failOnFlakyTests: Boolean(process.env.CI),
+  // Annotations show which test failed without opening the job log.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: { baseURL: "http://127.0.0.1:4174", browserName: "chromium", reducedMotion: "reduce", trace: process.env.CI ? "on-first-retry" : "retain-on-failure" },
   // Behavior does not depend on the theme: dark repeats one variant of each flow that checks contrast (@dark).
   projects: ["light", "dark"].map(theme => ({ name: theme, grep: theme === "dark" ? /@dark/ : undefined, use: { colorScheme: theme as "light" | "dark" } })),
