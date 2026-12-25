@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
-import { newPair, validatePairs } from "@/components/key-value-editor";
+import { newPair, validatePairs } from "@/lib/pairs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";

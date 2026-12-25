@@ -87,3 +87,12 @@ code, pre { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 
 /* React Flow ships light-only controls. */
 .react-flow { --xy-controls-button-background-color: var(--background); --xy-controls-button-background-color-hover: var(--accent); --xy-controls-button-color: var(--foreground); --xy-controls-button-color-hover: var(--foreground); --xy-controls-button-border-color: var(--border); }
+
+/* Motion components read the preference through MotionProvider; this covers plain CSS. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .animate-pulse, .animate-heartbeat { animation: none !important; }
+}
+
+/* Keep focused New Job controls clear of the sticky action bar. */
+.new-job-form fieldset :is(input, select, textarea, button) { scroll-margin-bottom: 6rem; }

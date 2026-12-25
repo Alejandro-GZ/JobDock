@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as m from "motion/react-m";
 import { motionTransitions, useMotionPreference } from "@/lib/motion";
 
@@ -8,6 +8,9 @@ export function JobWizardSteps({ step, direction, children }: { step: number; di
   const panels = useRef<(HTMLElement | null)[]>([]);
   const previous = useRef(step);
   const [height, setHeight] = useState<number>();
+  // The first measurement is not a transition: animating it from 0 would slide the actions over the fields.
+  const measured = useRef(false);
+  useEffect(() => { if (height !== undefined) measured.current = true; }, [height]);
   useLayoutEffect(() => {
     const panel = panels.current[step];
     if (!panel) return;
@@ -20,7 +23,7 @@ export function JobWizardSteps({ step, direction, children }: { step: number; di
     return () => observer.disconnect();
   }, [step]);
   return <m.div className="relative" initial={false} animate={{ height }}
-    transition={reduced ? motionTransitions.instant : motionTransitions.normal}>
+    transition={reduced || !measured.current ? motionTransitions.instant : motionTransitions.normal}>
     {children.map((child, index) => <m.section key={index}
       ref={element => { panels.current[index] = element; }}
       aria-label={["Execution", "Resources", "Environment & placement"][index]}

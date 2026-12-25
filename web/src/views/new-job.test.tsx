@@ -4,6 +4,7 @@ import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {cleanup,render,screen} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {MemoryRouter} from "react-router-dom";
+import {TooltipProvider} from "@/components/ui/tooltip";
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {NewJob} from "./new-job";
 import type {Node,Secret} from "@/types";
@@ -16,7 +17,7 @@ describe("NewJob execution source",()=>{
   afterEach(()=>{cleanup();vi.unstubAllGlobals()});
   it("offers Auto, Dockerfile, and OCI with progressive configuration",async()=>{
     const user=userEvent.setup(),client=new QueryClient({defaultOptions:{queries:{retry:false}}});
-    render(<QueryClientProvider client={client}><MemoryRouter><NewJob/></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><TooltipProvider><MemoryRouter><NewJob/></MemoryRouter></TooltipProvider></QueryClientProvider>);
     const automatic=screen.getByRole("button",{name:/Project \(Auto\)/});
     expect(automatic.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Recommended")).toBeTruthy();
@@ -30,7 +31,7 @@ describe("NewJob execution source",()=>{
   it("selects exact hardware and converts memory units",async()=>{
     inventory.push({id:"node-a",name:"GPU host",status:"ONLINE",agent_version:"test",architecture:"amd64",docker_version:"test",cpu_total_millis:8000,cpu_allocated_millis:0,memory_total_bytes:16*1024**3,memory_allocated_bytes:0,workspace_free_bytes:20*1024**3,labels:{zone:"lab"},capabilities:["cpu_package_affinity"],cpu_packages:[{id:"0",model:"Test CPU",physical_cores:4,logical_cpus:[0,1,2,3,4,5,6,7],total_millis:8000,allocated_millis:0}],gpus:[{uuid:"GPU-A",model:"RTX 4060",vram_bytes:8*1024**3,allocated:true}],gpu_discovery:{status:"available"},last_heartbeat:new Date().toISOString()},{id:"node-b",name:"Other host",status:"ONLINE",agent_version:"test",architecture:"amd64",docker_version:"test",cpu_total_millis:4000,cpu_allocated_millis:0,memory_total_bytes:8*1024**3,memory_allocated_bytes:0,workspace_free_bytes:20*1024**3,labels:{},capabilities:[],cpu_packages:[],gpus:[{uuid:"GPU-B",model:"RTX 3060",vram_bytes:12*1024**3,allocated:false}],gpu_discovery:{status:"available"},last_heartbeat:new Date().toISOString()});
     const user=userEvent.setup(),client=new QueryClient({defaultOptions:{queries:{retry:false}}});
-    render(<QueryClientProvider client={client}><MemoryRouter><NewJob/></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><TooltipProvider><MemoryRouter><NewJob/></MemoryRouter></TooltipProvider></QueryClientProvider>);
     await user.click(screen.getByRole("button",{name:/OCI image/}));
     await user.type(screen.getByLabelText("Job name"),"hardware job");
     await user.type(screen.getByLabelText("OCI image"),"alpine:3");
@@ -47,7 +48,7 @@ describe("NewJob execution source",()=>{
   it("offers generic secrets to job configuration while keeping registry credentials separate",async()=>{
     secretInventory.push({id:"one",name:"dummy-api-token",kind:"generic",created_at:new Date().toISOString()},{id:"two",name:"dummy-config-json",kind:"generic",created_at:new Date().toISOString()},{id:"registry",name:"dummy-registry",kind:"registry",created_at:new Date().toISOString()});
     const user=userEvent.setup(),client=new QueryClient({defaultOptions:{queries:{retry:false}}});
-    render(<QueryClientProvider client={client}><MemoryRouter><NewJob/></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><TooltipProvider><MemoryRouter><NewJob/></MemoryRouter></TooltipProvider></QueryClientProvider>);
     await user.click(screen.getByRole("button",{name:/OCI image/}));
     await user.type(screen.getByLabelText("Job name"),"secret job");
     await user.type(screen.getByLabelText("OCI image"),"alpine:3");

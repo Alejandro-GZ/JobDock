@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { JobSpec, Node, Secret } from "@/types";
+import { validatePairs } from "@/lib/pairs";
 import { inputPath } from "@/lib/job-inputs";
 import { buildSourceDefaults, buildSourceSchema } from "./build-source";
 
@@ -11,14 +12,8 @@ export const jobCommand = (value: string) => value.trim() ? value.match(/(?:[^\s
 
 function pairsSchema(environment = false) {
   return z.array(z.object({ id: z.string(), key: z.string(), value: z.string() })).superRefine((rows, context) => {
-    const seen = new Set<string>();
-    rows.forEach((row, index) => {
-      const key = row.key.trim();
-      const message = !key && row.value ? "Key is required" : key && seen.has(key) ? "Duplicate key"
-        : environment && key && !environmentName(key) ? "Invalid or reserved environment variable name" : "";
-      if (message) context.addIssue({ code: "custom", path: [index, "key"], message });
-      if (key) seen.add(key);
-    });
+    const errors = validatePairs(rows, environment ? "environment" : "labels");
+    rows.forEach((row, index) => { if (errors[row.id]) context.addIssue({ code: "custom", path: [index, "key"], message: errors[row.id] }); });
   });
 }
 
