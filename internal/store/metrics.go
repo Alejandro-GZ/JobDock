@@ -212,6 +212,58 @@ func (s *Store) MetricSeriesAt(ctx context.Context, jobID, attemptID string, nam
 	return s.metricSeries(ctx, jobID, attemptID, names, from, to, resolutionSeconds, limit, &maxCursor)
 }
 
+// MetricSeriesAuto returns up to limit points of every series. A series that
+// already fits is returned sample by sample; only longer ones are averaged into
+// buckets, so short runs keep their last step and no series starves another.
+func (s *Store) MetricSeriesAuto(ctx context.Context, jobID, attemptID string, names []string, from, to time.Time, resolutionSeconds, limit int, maxCursor int64) ([]domain.MetricSeries, error) {
+	query := `SELECT name,COUNT(*) FROM job_metric_samples WHERE job_id=? AND attempt_id=? AND captured_at>=? AND captured_at<=? AND (series_cursor IS NULL OR series_cursor<=?)`
+	arguments := []any{jobID, attemptID, from.UTC().UnixMilli(), to.UTC().UnixMilli(), maxCursor}
+	if len(names) > 0 {
+		query += ` AND name IN (?` + strings.Repeat(",?", len(names)-1) + `)`
+		for _, name := range names {
+			arguments = append(arguments, name)
+		}
+	}
+	rows, err := s.db.QueryContext(ctx, query+` GROUP BY name`, arguments...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var complete, long []string
+	for rows.Next() {
+		var name string
+		var count int
+		if err = rows.Scan(&name, &count); err != nil {
+			return nil, err
+		}
+		if count <= limit {
+			complete = append(complete, name)
+		} else {
+			long = append(long, name)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	result := []domain.MetricSeries{}
+	for _, group := range []struct {
+		names      []string
+		resolution int
+	}{{complete, 0}, {long, resolutionSeconds}} {
+		if len(group.names) == 0 {
+			continue
+		}
+		// Bucket edges can add a partial bucket at each end of the window.
+		series, _, queryErr := s.metricSeries(ctx, jobID, attemptID, group.names, from, to, group.resolution, (limit+2)*len(group.names), &maxCursor)
+		if queryErr != nil {
+			return nil, queryErr
+		}
+		result = append(result, series...)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	return result, nil
+}
+
 func (s *Store) metricSeries(ctx context.Context, jobID, attemptID string, names []string, from, to time.Time, resolutionSeconds, limit int, maxCursor *int64) ([]domain.MetricSeries, bool, error) {
 	arguments := []any{jobID, attemptID, from.UTC().UnixMilli(), to.UTC().UnixMilli()}
 	nameClause := ""

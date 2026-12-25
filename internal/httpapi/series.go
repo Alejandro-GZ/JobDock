@@ -159,7 +159,14 @@ func (a *API) jobMetrics(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	series, truncated, err := a.store.MetricSeriesAt(r.Context(), job.ID, window.AttemptID, names, window.From, window.To, resolution, window.Limit, window.Cursor)
+	var series []domain.MetricSeries
+	truncated := false
+	var err error
+	if value := r.URL.Query().Get("resolution"); value == "" || value == "auto" {
+		series, err = a.store.MetricSeriesAuto(r.Context(), job.ID, window.AttemptID, names, window.From, window.To, resolution, window.Limit, window.Cursor)
+	} else {
+		series, truncated, err = a.store.MetricSeriesAt(r.Context(), job.ID, window.AttemptID, names, window.From, window.To, resolution, window.Limit, window.Cursor)
+	}
 	if err != nil {
 		writeStoreError(w, err)
 		return

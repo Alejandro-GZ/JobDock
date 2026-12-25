@@ -371,7 +371,7 @@ paths:
   /jobs/{jobId}/metrics:
     get:
       operationId: getJobMetrics
-      description: Query bounded, attempt-scoped SDK metric series. Auto resolution downsamples on the server.
+      description: Query bounded, attempt-scoped SDK metric series. Auto resolution returns up to limit points of each series and averages only the series that have more samples.
       parameters:
         - {$ref: '#/components/parameters/JobID'}
         - {$ref: '#/components/parameters/AttemptIDQuery'}
@@ -559,12 +559,13 @@ paths:
         - {name: name, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
         - {name: after, in: query, schema: {type: integer, format: int64, minimum: 0}}
         - {name: offset, in: query, schema: {type: integer, format: int64, minimum: 0, maximum: 1000000}}
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 2000, default: 100}}
         - {name: sort, in: query, schema: {type: string, minLength: 1, maxLength: 128}}
         - {name: order, in: query, schema: {type: string, enum: [asc, desc], default: asc}}
         - {name: absolute, in: query, description: Sort a numeric column by absolute magnitude., schema: {type: boolean, default: false}}
-        - {name: sample, in: query, description: Select a deterministic bounded sample when no explicit sort is supplied., schema: {type: boolean, default: false}}
+        - {name: sample, in: query, description: Select a deterministic bounded sample when no explicit sort is supplied. Sampled rows keep their original order., schema: {type: boolean, default: false}}
         - {name: filter, in: query, description: Repeatable exact-match column=value filter., schema: {type: array, items: {type: string}}}
+        - {name: search, in: query, description: Repeatable case-insensitive column=text search., schema: {type: array, items: {type: string}}}
         - {name: any, in: query, description: 'Repeatable shared filter written column=value. Values of the same column are alternatives and different columns are combined with AND. Columns the table does not have are ignored.', schema: {type: array, items: {type: string}}}
         - {name: range, in: query, description: 'Repeatable inclusive numeric range written column=min,max. Either bound may be empty. Columns the table does not have are ignored. At most 200 any and range conditions in total.', schema: {type: array, items: {type: string}}}
       responses:

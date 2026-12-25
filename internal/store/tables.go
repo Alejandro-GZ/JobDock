@@ -18,6 +18,7 @@ type TableQuery struct {
 	Limit         int
 	SortBy, Order string
 	Filters       map[string]string
+	Search        map[string]string // case-insensitive substrings by column
 	AbsoluteSort  bool
 	Sample        bool
 	Selection     TableSelection
@@ -220,6 +221,11 @@ func (s *Store) Table(ctx context.Context, jobID, attemptID, name string, query 
 			return page, fmt.Errorf("unknown table filter column")
 		}
 	}
+	for column := range query.Search {
+		if !columnSet[column] {
+			return page, fmt.Errorf("unknown table filter column")
+		}
+	}
 	where := `job_id=? AND attempt_id=? AND name=?`
 	args := []any{jobID, attemptID, name}
 	if query.After > 0 {
@@ -230,15 +236,20 @@ func (s *Store) Table(ctx context.Context, jobID, attemptID, name string, query 
 		where += ` AND CAST(json_extract(record_json, ?) AS TEXT)=?`
 		args = append(args, tableColumnPath(column), tableFilterText(columnTypes[column], value))
 	}
+	for column, value := range query.Search {
+		text := `CAST(json_extract(record_json, ?) AS TEXT)`
+		if columnTypes[column] == "boolean" {
+			text = `CASE json_extract(record_json, ?) WHEN 1 THEN 'true' WHEN 0 THEN 'false' END`
+		}
+		where += ` AND instr(lower(` + text + `),lower(?))>0`
+		args = append(args, tableColumnPath(column), value)
+	}
 	clause, selectionArgs, applied := query.Selection.where(columnTypes)
 	where, args, page.FilteredBy = where+clause, append(args, selectionArgs...), applied
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM job_table_rows WHERE `+where, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
 	order := `id ASC`
-	if query.Sample && query.SortBy == "" {
-		order = `((id * 1103515245 + 12345) & 2147483647) ASC`
-	}
 	if query.SortBy != "" {
 		direction := `ASC`
 		if query.Order == "desc" {
@@ -254,7 +265,13 @@ func (s *Store) Table(ctx context.Context, jobID, attemptID, name string, query 
 		order = `ABS(CAST(json_extract(record_json, '$."` + strings.ReplaceAll(query.SortBy, `"`, `\"`) + `"') AS REAL)) ` + direction + `,id ` + direction
 	}
 	rowArgs := append(append([]any{}, args...), query.Limit, query.Offset)
-	rows, err := s.db.QueryContext(ctx, `SELECT id,step,captured_at,record_json FROM job_table_rows WHERE `+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, rowArgs...)
+	statement := `SELECT id,step,captured_at,record_json FROM job_table_rows WHERE ` + where + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+	if query.Sample {
+		// Curves are drawn in row order, so a sample keeps it, and both ends.
+		statement = `WITH matched AS (SELECT id FROM job_table_rows WHERE ` + where + `), picked AS (SELECT id FROM matched ORDER BY id IN ((SELECT MIN(id) FROM matched),(SELECT MAX(id) FROM matched)) DESC,((id * 1103515245 + 12345) & 2147483647) LIMIT ? OFFSET ?)
+			SELECT id,step,captured_at,record_json FROM job_table_rows WHERE id IN (SELECT id FROM picked) ORDER BY ` + order
+	}
+	rows, err := s.db.QueryContext(ctx, statement, rowArgs...)
 	if err != nil {
 		return page, err
 	}

@@ -356,8 +356,8 @@ func (a *API) jobTable(w http.ResponseWriter, r *http.Request) {
 	limit := 100
 	if value := r.URL.Query().Get("limit"); value != "" {
 		parsed, err := strconv.Atoi(value)
-		if err != nil || parsed < 1 || parsed > 500 {
-			writeProblem(w, 422, "invalid_table_limit", "limit must be between 1 and 500")
+		if err != nil || parsed < 1 || parsed > maxTablePage {
+			writeProblem(w, 422, "invalid_table_limit", "limit must be between 1 and 2000")
 			return
 		}
 		limit = parsed
@@ -383,14 +383,16 @@ func (a *API) jobTable(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, 422, "invalid_table_order", "order must be asc or desc")
 		return
 	}
-	filters := map[string]string{}
-	for _, raw := range r.URL.Query()["filter"] {
-		parts := strings.SplitN(raw, "=", 2)
-		if len(parts) != 2 || !tableIdentifierPattern.MatchString(parts[0]) || len(parts[1]) > maxTableCellBytes {
-			writeProblem(w, 422, "invalid_table_filter", "filter must use column=value")
-			return
+	filters, search := map[string]string{}, map[string]string{}
+	for parameter, target := range map[string]map[string]string{"filter": filters, "search": search} {
+		for _, raw := range r.URL.Query()[parameter] {
+			column, value, found := strings.Cut(raw, "=")
+			if !found || !tableIdentifierPattern.MatchString(column) || len(value) > maxTableCellBytes {
+				writeProblem(w, 422, "invalid_table_filter", parameter+" must use column=value")
+				return
+			}
+			target[column] = value
 		}
-		filters[parts[0]] = parts[1]
 	}
 	absolute := false
 	if value := r.URL.Query().Get("absolute"); value != "" {
@@ -414,7 +416,7 @@ func (a *API) jobTable(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, err := a.store.Table(r.Context(), job.ID, attempt, name, store.TableQuery{After: after, Offset: offset, Limit: limit, SortBy: r.URL.Query().Get("sort"), Order: order, Filters: filters, AbsoluteSort: absolute, Sample: sample, Selection: selection})
+	page, err := a.store.Table(r.Context(), job.ID, attempt, name, store.TableQuery{After: after, Offset: offset, Limit: limit, SortBy: r.URL.Query().Get("sort"), Order: order, Filters: filters, Search: search, AbsoluteSort: absolute, Sample: sample, Selection: selection})
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown table") {
 			writeProblem(w, 422, "invalid_table_query", err.Error())
@@ -426,7 +428,10 @@ func (a *API) jobTable(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, page)
 }
 
-const maxTableSelection = 200
+const (
+	maxTableSelection = 200
+	maxTablePage      = 2000
+)
 
 // tableSelection reads the shared dashboard filter: repeated any=column=value
 // and range=column=min,max, where either bound may be empty.

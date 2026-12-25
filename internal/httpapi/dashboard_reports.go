@@ -25,7 +25,7 @@ const (
 	dashboardReportMaxBytes      = 50 << 20
 	dashboardReportLogBytes      = 1 << 20
 	dashboardReportSeriesLimit   = 2000
-	dashboardReportTableLimit    = 500
+	dashboardReportTableLimit    = 2000
 	dashboardReportOrderBytes    = 8 << 20
 )
 
@@ -211,7 +211,7 @@ func (a *API) buildDashboardReport(ctx context.Context, userID string, job domai
 	metricNames := sortedReportKeys(sources.metrics)
 	if len(metricNames) > 0 {
 		resolution := niceResolution(int(math.Ceil(to.Sub(from).Seconds() / dashboardReportSeriesLimit)))
-		manifest.Sources.Metrics, _, err = a.store.MetricSeriesAt(ctx, job.ID, attempt.ID, metricNames, from, to, resolution, dashboardReportSeriesLimit, cursor)
+		manifest.Sources.Metrics, err = a.store.MetricSeriesAuto(ctx, job.ID, attempt.ID, metricNames, from, to, resolution, dashboardReportSeriesLimit, cursor)
 		if err != nil {
 			return manifest, err
 		}
@@ -229,8 +229,15 @@ func (a *API) buildDashboardReport(ctx context.Context, userID string, job domai
 			resolution = 300
 		}
 		manifest.Sources.Resources, _, err = a.store.ResourceSamplesAt(ctx, job.ID, attempt.ID, from, to, resolution, dashboardReportSeriesLimit, cursor)
+		if err == nil && resolution == 5 && len(manifest.Sources.Resources) == 0 {
+			// Older attempts only keep their five-minute averages.
+			manifest.Sources.Resources, _, err = a.store.ResourceSamplesAt(ctx, job.ID, attempt.ID, from.Truncate(5*time.Minute), to, 300, dashboardReportSeriesLimit, cursor)
+		}
 		if err != nil {
 			return manifest, err
+		}
+		if len(manifest.Sources.Resources) == 0 {
+			manifest.Warnings = append(manifest.Warnings, reportWarning("missing_data", "CPU, memory and GPU samples were unavailable at export time", "resource"))
 		}
 	}
 	for name := range sources.matrices {
@@ -283,7 +290,7 @@ func (a *API) buildDashboardReport(ctx context.Context, userID string, job domai
 		}
 		manifest.Sources.Tables[name] = page
 		if page.Total > int64(len(page.Items)) {
-			manifest.Warnings = append(manifest.Warnings, reportWarning("table_sampled", "Table was sampled to 500 rows for offline export", "table:"+name))
+			manifest.Warnings = append(manifest.Warnings, reportWarning("table_sampled", fmt.Sprintf("Table shows a sample of %d of its %d rows", len(page.Items), page.Total), "table:"+name))
 		}
 	}
 	logStarts := map[string]int64{}

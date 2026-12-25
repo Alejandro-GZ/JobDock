@@ -10,8 +10,8 @@ Reports are immutable snapshots. For a running attempt, the report contains only
 
 To keep report generation predictable and memory bounded, JobDock applies these limits:
 
-- 2,000 automatically downsampled points per metric or resource series.
-- 500 deterministically sampled rows per table-backed source.
+- 2,000 points per metric or resource series. Shorter metric series are complete; longer ones are averaged. Attempts that only keep five-minute resource averages use those.
+- 2,000 rows per table-backed source: a deterministic sample in row order, including the first and last row.
 - 512 samples per distribution snapshot.
 - Matrices aggregated to at most 64 × 64 cells when their type supports aggregation.
 - 500 confirmed checkpoints.

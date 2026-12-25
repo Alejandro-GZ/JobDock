@@ -38,7 +38,7 @@ configureOfflineDashboardSnapshot({attemptID:manifest.attempt.id,tables:manifest
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity,gcTime:Infinity},mutations:{retry:false}}});
 
 function App(){
-  const[activeID,setActiveID]=useState(manifest.dashboards[0]?.id??""),[notesOpen,setNotesOpen]=useState(false);
+  const[activeID,setActiveID]=useState(manifest.dashboards[0]?.id??"");
   const dashboard=manifest.dashboards.find(item=>item.id===activeID)??manifest.dashboards[0];
   const numericSources=useMemo(buildNumericSources,[]),observableSources=useMemo(buildObservableSources,[]),markers=useMemo(()=>manifest.sources.checkpoints.flatMap(checkpoint=>checkpoint.timestamp?[{id:checkpoint.id,timestamp:Date.parse(checkpoint.timestamp),label:checkpoint.label||checkpoint.id.slice(0,8),step:checkpoint.step}]:[]),[]);
   const distributions=useMemo(()=>Object.values(manifest.sources.distributions).flat(),[]);
@@ -52,10 +52,6 @@ function App(){
         <section className="min-h-0 min-w-0 flex-1 pl-2">
           <ObservabilityDashboard key={dashboard.id} jobID={manifest.job.id} attemptID={manifest.attempt.id} ready numericSources={numericSources} observableSources={observableSources} progress={manifest.sources.progress} matrices={Object.values(manifest.sources.matrices)} distributions={distributions} markers={markers} initialWidgets={dashboard.config.widgets} dashboardAppearance={dashboard.config.appearance} sourceWarnings={warnings.map(item=>({widgetID:item.widget_id,source:item.source,message:item.message}))}/>
         </section>
-      {manifest.warnings.length>0&&<div className="absolute right-2 top-2 z-[80]">
-        <Tooltip><TooltipTrigger asChild><button type="button" aria-label={`${manifest.warnings.length} export notes`} onClick={()=>setNotesOpen(value=>!value)} className="grid size-8 place-items-center rounded-md border border-amber-500/30 bg-background/90 text-amber-600 shadow-sm backdrop-blur hover:bg-amber-500/10 dark:text-amber-300"><TriangleAlert className="size-4"/></button></TooltipTrigger><TooltipContent side="left">Export notes</TooltipContent></Tooltip>
-        {notesOpen&&<aside role="dialog" aria-label="Export notes" className="absolute right-0 top-10 w-80 max-w-[calc(100vw-4rem)] rounded-md border bg-popover p-3 text-popover-foreground shadow-xl"><div className="mb-2 flex items-center justify-between"><strong className="text-xs">Export notes</strong><button type="button" aria-label="Close export notes" onClick={()=>setNotesOpen(false)} className="rounded p-1 hover:bg-accent"><X className="size-3.5"/></button></div><ul className="max-h-64 space-y-2 overflow-auto text-xs text-muted-foreground">{manifest.warnings.map((warning,index)=><li key={`${warning.code}-${index}`}><span className="font-medium text-foreground">{warning.code.replaceAll("_"," ")}</span><br/>{warning.message}</li>)}</ul></aside>}
-      </div>}
       </div>
       <p data-report-trace className="sr-only">JobDock {manifest.jobdock_version}. Offline report schema {manifest.schema_version}. Job {manifest.job.id}. Attempt {manifest.attempt.id}. Generated {manifest.generated_at}.</p>
     </main>
@@ -64,7 +60,15 @@ function App(){
 
 function ReportHeader(){
   const status=manifest.attempt.status||manifest.job.status,runtime=executionTime(manifest.attempt.started_at??manifest.job.started_at,manifest.attempt.finished_at??manifest.job.finished_at??manifest.generated_at);
-  return <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-background px-3"><span className="grid h-9 w-[136px] shrink-0 place-items-center rounded bg-white px-2 shadow-sm"><img src={jobDockLogo} alt="JobDock" className="block h-7 w-auto"/></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold" title={manifest.job.name}>{manifest.job.name}</p><p className="truncate text-[10px] text-muted-foreground">Attempt {manifest.attempt.attempt_number}</p></div><div className="flex shrink-0 items-center gap-3"><span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Execution time"><Clock3 className="size-3.5"/><span className="font-mono tabular-nums">{runtime}</span></span><span data-report-status={status} className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-wide ${statusClass(status)}`}>{status}</span></div></header>;
+  return <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-background px-3"><span className="grid h-9 w-[136px] shrink-0 place-items-center rounded bg-white px-2 shadow-sm"><img src={jobDockLogo} alt="JobDock" className="block h-7 w-auto"/></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold" title={manifest.job.name}>{manifest.job.name}</p><p className="truncate text-[10px] text-muted-foreground">Attempt {manifest.attempt.attempt_number}</p></div><div className="flex shrink-0 items-center gap-3"><span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Execution time"><Clock3 className="size-3.5"/><span className="font-mono tabular-nums">{runtime}</span></span><span data-report-status={status} className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-wide ${statusClass(status)}`}>{status}</span>{manifest.warnings.length>0&&<ExportNotes/>}</div></header>;
+}
+
+/** What the file leaves out. It lives in the header so that it never covers a widget. */
+function ExportNotes(){
+  const[open,setOpen]=useState(false),count=manifest.warnings.length;
+  return <div className="relative" onKeyDown={event=>{if(event.key==="Escape")setOpen(false)}}><button type="button" aria-label={`${count} export notes`} aria-expanded={open} title="Export notes" onClick={()=>setOpen(value=>!value)} className="flex h-8 items-center gap-1.5 rounded-md border border-amber-500/30 px-2 text-xs text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"><TriangleAlert className="size-4"/>{count}</button>
+    {open&&<aside role="dialog" aria-label="Export notes" className="absolute right-0 top-10 z-[80] w-80 max-w-[calc(100vw-2rem)] rounded-md border bg-popover p-3 text-popover-foreground shadow-xl"><div className="mb-2 flex items-center justify-between"><strong className="text-xs">Export notes</strong><button type="button" aria-label="Close export notes" onClick={()=>setOpen(false)} className="rounded p-1 hover:bg-accent"><X className="size-3.5"/></button></div><ul className="max-h-64 space-y-2 overflow-auto text-xs text-muted-foreground">{manifest.warnings.map((warning,index)=><li key={`${warning.code}-${index}`}><span className="font-medium text-foreground">{warning.source?.slice(warning.source.indexOf(":")+1)||warning.code.replaceAll("_"," ")}</span><br/>{warning.message}</li>)}</ul></aside>}
+  </div>;
 }
 
 function ReadOnlyDashboardRail({dashboards,activeID,onSelect}:{dashboards:DashboardReportDashboard[];activeID:string;onSelect:(id:string)=>void}){
