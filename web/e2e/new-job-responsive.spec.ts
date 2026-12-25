@@ -77,6 +77,16 @@ test("New Job keeps focused fields above the actions in a low viewport", async (
   await expect(page.getByText("Hardware affinity", { exact: true })).toBeVisible();
 });
 
+test("New Job fits a small phone with a wide font", async ({ page }) => {
+  // Without Inter, each system uses its own font, and some are much wider.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await installFixtures(page);
+  await page.goto("/jobs/new");
+  await page.addStyleTag({ content: "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }" });
+  await expect(page.getByLabel("Job name", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test("New Job makes room for new content at once", async ({ page }) => {
   await installFixtures(page);
   await page.goto("/jobs/new");
