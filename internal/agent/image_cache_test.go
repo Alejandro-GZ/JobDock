@@ -117,7 +117,7 @@ func TestManagedImageIsTransferredOnceForConcurrentAndLaterJobs(t *testing.T) {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			if image, digest, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err != nil || image != artifact.RuntimeImage || digest != artifact.Digest {
+			if image, digest, _, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err != nil || image != artifact.RuntimeImage || digest != artifact.Digest {
 				t.Errorf("image=%q digest=%q error=%v", image, digest, err)
 			}
 		}()
@@ -128,7 +128,7 @@ func TestManagedImageIsTransferredOnceForConcurrentAndLaterJobs(t *testing.T) {
 	}
 	// A tag that no longer names the verified content must be loaded again.
 	docker.images[artifact.RuntimeImage] = "sha256:replaced"
-	if _, _, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err != nil {
+	if _, _, _, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err != nil {
 		t.Fatal(err)
 	}
 	if *downloads != 2 || len(agent.imageLocks) != 0 {
@@ -141,7 +141,7 @@ func TestManagedImageReusesContentAddressedDockerImageWithoutState(t *testing.T)
 	artifact := testArtifact(body)
 	docker := &fakeDocker{images: map[string]string{artifact.RuntimeImage: artifact.Digest}}
 	agent, downloads := imageCacheAgent(t, docker, body, artifact)
-	if _, _, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err != nil || *downloads != 0 {
+	if _, _, _, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err != nil || *downloads != 0 {
 		t.Fatalf("downloads=%d error=%v", *downloads, err)
 	}
 }
@@ -159,7 +159,7 @@ func TestManagedImageRemovesArchiveThatFailsVerification(t *testing.T) {
 				mutate(&artifact)
 				docker := &fakeDocker{images: map[string]string{}, readAll: readAll}
 				agent, _ := imageCacheAgent(t, docker, body, artifact)
-				if _, _, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err == nil {
+				if _, _, _, err := agent.loadManagedArtifact(context.Background(), managedRecord(artifact)); err == nil {
 					t.Fatal("unverified archive was accepted")
 				}
 				if len(docker.images) != 0 || len(agent.readImageCache().Images) != 0 {

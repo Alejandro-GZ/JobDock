@@ -449,12 +449,16 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 		}
 		runtimeImage := record.Spec.Image
 		digest := ""
+		var pull map[string]any
 		var err error
 		if _, _, managed, _ := domain.ParseManagedArtifactReference(record.Spec.Image); managed {
-			runtimeImage, digest, err = a.loadManagedArtifact(ctx, record)
+			runtimeImage, digest, pull, err = a.loadManagedArtifact(ctx, record)
 		} else {
-			err = a.docker.Pull(ctx, record.Spec.Image, record.RegistryAuth)
+			var stats dockerengine.PullStats
+			stats, err = a.docker.Pull(ctx, record.Spec.Image, record.RegistryAuth)
 			if err == nil {
+				pull = map[string]any{"source": "registry", "timing": stats}
+				a.log.Info("image_pulled", "job_id", record.JobID, "image", record.Spec.Image, "cache", stats.Cache, "layers", stats.Layers, "cached_layers", stats.CachedLayers, "bytes", stats.DownloadedBytes, "resolve_ms", stats.ResolveMS, "download_ms", stats.DownloadMS, "extract_ms", stats.ExtractMS, "total_ms", stats.TotalMS)
 				digest = a.docker.ImageDigest(ctx, record.Spec.Image)
 			}
 		}
@@ -470,7 +474,7 @@ func (a *Agent) execute(ctx context.Context, record *runtimeAssignment) {
 			a.completePreStartCancellation(record)
 			return
 		}
-		if !a.sendEvent(record, "image_pull_finished", domain.JobStarting, nil, "", digest, nil) {
+		if !a.sendEvent(record, "image_pull_finished", domain.JobStarting, nil, "", digest, map[string]any{"image_pull": pull}) {
 			if a.stopRequested(record) {
 				a.completePreStartCancellation(record)
 			}

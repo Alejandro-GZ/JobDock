@@ -164,6 +164,7 @@ The installer rejects an existing `jobdock-agent` container instead of replacing
 - `DISCOVERY_FAILED`: inspect the node diagnostic and agent logs for the specific NVML query that failed.
 - `NO_COMPATIBLE_GPU`: confirm the requested count and minimum VRAM can fit on one online node; JobDock never combines GPUs across hosts.
 - Jobs remain `LOST`: inspect Docker labels `jobdock.managed`, `jobdock.job_id`, and `jobdock.attempt_id` on the assigned host.
+- Image pulls are slow: look for `image_pulled` in the agent log, which reports the time of each phase. See [Why image pulls are slow](image-pull-diagnosis.md).
 - Image pulls fail: store a registry secret containing Docker AuthConfig JSON and select it in the job specification.
 
 Example registry secret value:
