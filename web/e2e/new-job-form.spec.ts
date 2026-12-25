@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { installFixtures, job, node, now } from "./ui-fixtures";
 
 for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]] as const) {
-  test(`New Job form arrays and retry ${device}`, async ({ page }, info) => {
+  test(`New Job form arrays and retry ${device}`, { tag: device === "desktop" ? "@dark" : [] }, async ({ page }, info) => {
     await page.setViewportSize(viewport);
     const unexpected = await installFixtures(page), errors: string[] = [], posts: string[] = [];
     page.on("pageerror", error => errors.push(error.message));

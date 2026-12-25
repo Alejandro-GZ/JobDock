@@ -16,7 +16,7 @@ async function checkDialog(page: Page, reduced: boolean) {
 
 for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]] as const) {
   for (const reducedMotion of ["reduce", "no-preference"] as const) {
-    test(`Animated primitives ${device} ${reducedMotion}`, async ({ page }, info) => {
+    test(`Animated primitives ${device} ${reducedMotion}`, { tag: device === "desktop" && reducedMotion === "reduce" ? "@dark" : [] }, async ({ page }, info) => {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion });
       const unexpected = await installFixtures(page), errors: string[] = [];
@@ -56,8 +56,11 @@ for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["
       await templates.click();
       await expect(page.getByRole("textbox", { name: "Search templates" })).toHaveValue("retained search");
       // Outside click dismisses the modal and releases the page for interaction.
-      await page.mouse.click(2, 2);
-      await expect(page.getByRole("dialog")).toHaveCount(0);
+      // Radix starts listening just after the dialog appears, so the first click can come too early.
+      await expect(async () => {
+        await page.mouse.click(2, 2);
+        await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 500 });
+      }).toPass({ timeout: 5000 });
       await expect(templates).toBeFocused();
       await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
       expect(unexpected).toEqual([]);

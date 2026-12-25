@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { installFixtures, now } from "./ui-fixtures";
 
 for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]] as const) {
-  test(`Create user form ${device}`, async ({ page }, info) => {
+  test(`Create user form ${device}`, { tag: device === "desktop" ? "@dark" : [] }, async ({ page }, info) => {
     await page.setViewportSize(viewport);
     const unexpected = await installFixtures(page), errors: string[] = [], posts: unknown[] = [];
     let release: (() => void) | undefined, fail = true, reads = 0;

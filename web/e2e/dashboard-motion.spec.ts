@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { settled } from "./settled";
 import { installFixtures, now } from "./ui-fixtures";
 
 for (const reducedMotion of ["reduce", "no-preference"] as const) {
@@ -22,6 +23,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     if (reducedMotion === "reduce") await expect(first).toHaveCSS("transition-property", "none");
     const resize = async (dx: number, dy: number) => {
       const grip = first.getByRole("img", {name:"Drag to resize widget"});
+      await settled(page);
       await grip.hover();
       const box = (await grip.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -43,6 +45,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await page.keyboard.press("Control+z");
     await expect(second).toHaveAttribute("data-position", "6,0");
     await expect(first).toHaveAttribute("data-position", "0,0");
+    await settled(page);
     await moveHandle.hover();
     const dragBounds = await moveHandle.boundingBox();
     const grid = await second.boundingBox();
@@ -66,6 +69,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await page.getByRole("button", { name: "Edit dashboard", exact: true }).click();
     await expect(second).toHaveAttribute("data-position", persistedPosition!);
     const handle = first.getByRole("img", { name: "Drag to resize widget" });
+    await settled(page);
     await handle.hover();
     const bounds = await handle.boundingBox();
     await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
@@ -108,8 +112,11 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await palette.focus();
     await page.keyboard.press("Space");
     await expect(page.locator("[data-drag-chip]")).toBeVisible();
-    await page.keyboard.press("ArrowRight");
-    await expect(tiles).toHaveCount(2);
+    // dnd-kit starts listening just after the chip appears, so the first arrow can come too early.
+    await expect(async () => {
+      await page.keyboard.press("ArrowRight");
+      await expect(tiles).toHaveCount(2, { timeout: 500 });
+    }).toPass({ timeout: 5000 });
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Space");
     await expect(page.locator("[data-drag-chip]")).toHaveCount(0);

@@ -62,7 +62,8 @@ The static build goes to ignored `web/storybook-static/`. Playwright discovers
 every story in the built index and renders it in both themes. It rejects runtime
 and console errors and API responses that escape MSW. Additional tests cover
 DataGrid filtering/pagination/sort, Dialog/Sheet focus restoration, and SHAP
-mode changes. Screenshots and failure traces are saved under
+mode changes. These interactions run in light only, except for overlays, whose
+contrast is audited in both themes. Screenshots and failure traces are saved under
 `web/test-results/storybook/`. CI builds the catalog and runs these checks.
 The suite also enforces [point 4's accessibility checks](accessibility.md),
 including axe audits and keyboard/focus interactions. It does not replace

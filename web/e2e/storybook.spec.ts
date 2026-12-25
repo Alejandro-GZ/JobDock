@@ -1,9 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
+import { settled } from "./settled";
 
 async function audit(page: Page) {
-  const results = await new AxeBuilder({ page }).include("[data-story-surface]").include('[role="dialog"]').include('[role="alertdialog"]').include('[role="menu"]').include('[role="tooltip"]').analyze();
+  await settled(page);
+  // Legacy mode skips the extra page that merges iframe results. Stories have no iframes, and it takes 40% less time.
+  const results = await new AxeBuilder({ page }).setLegacyMode(true).include("[data-story-surface]").include('[role="dialog"]').include('[role="alertdialog"]').include('[role="menu"]').include('[role="tooltip"]').analyze();
   await test.info().attach("accessibility", { body: JSON.stringify(results, null, 2), contentType: "application/json" });
   expect(results.violations.map(({ id, impact, nodes }) => ({ id, impact, nodes: nodes.map(node => ({ target: node.target, summary: node.failureSummary })) }))).toEqual([]);
 }
@@ -249,7 +252,7 @@ for (const mode of ["client", "server"]) {
 }
 
 for (const entry of Object.values(index.entries).filter(entry => entry.type === "story")) {
-  test(entry.id, async ({ page }, info) => {
+  test(entry.id, { tag: "@dark" }, async ({ page }, info) => {
     await open(page, entry.id, info.project.name);
     const surface = page.locator("[data-story-surface]");
     if (/^widgets-projectionscatterwidget--(loading|empty|error)$/.test(entry.id)) {
@@ -444,7 +447,7 @@ test("Large fixture uses real server pagination and missing values remain visibl
 });
 
 for (const [id, trigger] of [["ui-dialog--default", "Configure widget"], ["ui-sheet--default", "Node details"]]) {
-  test(`${id} opens and closes`, async ({ page }, info) => {
+  test(`${id} opens and closes`, { tag: "@dark" }, async ({ page }, info) => {
     await open(page, id, info.project.name);
     await page.getByRole("button", { name: trigger, exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -467,7 +470,7 @@ test("SHAP switches visualization through Storybook args", async ({ page }, info
 });
 
 
-test("Columns menu supports keyboard selection and focus restoration", async ({ page }, info) => {
+test("Columns menu supports keyboard selection and focus restoration", { tag: "@dark" }, async ({ page }, info) => {
   await open(page, "widgets-datagridwidget--default", info.project.name);
   const trigger = page.getByRole("button", { name: "Columns", exact: true });
   await trigger.focus();
@@ -482,7 +485,7 @@ test("Columns menu supports keyboard selection and focus restoration", async ({ 
   await expect(trigger).toBeFocused();
 });
 
-test("Tooltip is available from keyboard focus", async ({ page }, info) => {
+test("Tooltip is available from keyboard focus", { tag: "@dark" }, async ({ page }, info) => {
   await open(page, "ui-tooltip--default", info.project.name);
   await page.keyboard.press("Tab");
   const trigger = page.getByRole("button", { name: "CPU allocation", exact: true });
@@ -494,7 +497,7 @@ test("Tooltip is available from keyboard focus", async ({ page }, info) => {
   await expect(trigger).toBeFocused();
 });
 
-test("Job actions menu is accessible when open", async ({ page }, info) => {
+test("Job actions menu is accessible when open", { tag: "@dark" }, async ({ page }, info) => {
   await open(page, "tables-jobtable--default", info.project.name);
   const trigger = page.getByRole("button", { name: /^Actions for/ }).first();
   await trigger.focus();

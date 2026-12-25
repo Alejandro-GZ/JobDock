@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { installFixtures, node } from "./ui-fixtures";
 
 for (const reducedMotion of ["reduce", "no-preference"] as const) {
-  test(`Magic UI telemetry updates (${reducedMotion})`, async ({ page }, info) => {
+  test(`Magic UI telemetry updates (${reducedMotion})`, { tag: reducedMotion === "reduce" ? "@dark" : [] }, async ({ page }, info) => {
     await page.emulateMedia({ reducedMotion });
     const unexpected = await installFixtures(page), errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));

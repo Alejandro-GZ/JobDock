@@ -39,7 +39,7 @@ async function fixtures(page: Page) {
 }
 
 for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]] as const) {
-  test(`Build form standalone ${device}`, async ({ page }, info) => {
+  test(`Build form standalone ${device}`, { tag: device === "desktop" ? "@dark" : [] }, async ({ page }, info) => {
     await page.setViewportSize(viewport);
     const fixture = await fixtures(page);
     await page.goto("/builds/new");
@@ -81,7 +81,7 @@ for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["
   });
 
   for (const mode of ["AUTO", "DOCKERFILE", "OCI"] as const) {
-    test(`Build source ${mode} ${device}`, async ({ page }, info) => {
+    test(`Build source ${mode} ${device}`, { tag: device === "desktop" ? "@dark" : [] }, async ({ page }, info) => {
       await page.setViewportSize(viewport);
       const fixture = await fixtures(page);
       await page.goto("/jobs/new");

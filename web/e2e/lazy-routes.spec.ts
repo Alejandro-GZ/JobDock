@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }, info) => {
   await page.emulateMedia({ colorScheme: info.project.name as "light" | "dark", reducedMotion: "reduce" });
 });
 
-test("Overview defers route chunks and navigation keeps the shell while loading", async ({ page }, info) => {
+test("Overview defers route chunks and navigation keeps the shell while loading", { tag: "@dark" }, async ({ page }, info) => {
   const unexpected = await installFixtures(page), errors: string[] = [], requested = new Set<string>();
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => requested.add(new URL(request.url()).pathname));

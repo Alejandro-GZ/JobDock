@@ -108,3 +108,9 @@ of 100 widgets are not measured because both the editor and the server stop at 6
 | `npm run test:e2e:ui` | Screenshots of the main pages |
 | `npm run test:e2e:report` | The offline report |
 | `npm run test:perf` | Large dashboards. Run it on an idle machine |
+
+CI runs all of them except `test:perf`, in parallel jobs, with Storybook split in two.
+Browser tests run in light. Add `{ tag: "@dark" }` to a test only when dark can change
+its result, which means contrast: every story, every overlay and one variant of each
+flow with an accessibility check already have it. CI records a trace on the second
+attempt of a failed test; a test that then passes still fails the run.
