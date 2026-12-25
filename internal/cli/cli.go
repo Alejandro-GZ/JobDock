@@ -28,13 +28,16 @@ const (
 )
 
 type App struct {
+	In       io.Reader
 	Out, Err io.Writer
 	HTTP     *http.Client
 	Version  string
 	getenv   func(string) string
 }
 
-func New(out, err io.Writer) *App { return &App{Out: out, Err: err, Version: "dev", getenv: os.Getenv} }
+func New(out, err io.Writer) *App {
+	return &App{In: os.Stdin, Out: out, Err: err, Version: "dev", getenv: os.Getenv}
+}
 
 func (a *App) WithVersion(version string) *App {
 	if strings.TrimSpace(version) != "" {
@@ -51,7 +54,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	format := global.String("format", "human", "output format: human or json")
 	showVersion := global.Bool("version", false, "print the CLI version and server compatibility")
 	global.Usage = func() {
-		fmt.Fprintln(a.Err, "Usage: jobdock [--server URL] [--token-file PATH] [--format human|json] <version|nodes|jobs|run|logs|stop|download> ...")
+		fmt.Fprintln(a.Err, "Usage: jobdock [--server URL] [--token-file PATH] [--format human|json] <version|nodes|jobs|run|logs|stop|download|dashboards> ...")
 	}
 	if err := global.Parse(args); err != nil {
 		return ExitUsage
@@ -102,6 +105,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.stop(ctx, client, *format, remaining[1:])
 	case "download":
 		err = a.download(ctx, client, *format, remaining[1:])
+	case "dashboards":
+		err = a.dashboards(ctx, client, *format, remaining[1:])
 	case "help", "--help", "-h":
 		global.Usage()
 		return ExitOK
@@ -110,6 +115,13 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	}
 	if err == nil {
 		return ExitOK
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		return ExitOK
+	}
+	var usage usageError
+	if errors.As(err, &usage) {
+		return a.fail(*format, ExitUsage, "invalid_arguments", usage.Error())
 	}
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {

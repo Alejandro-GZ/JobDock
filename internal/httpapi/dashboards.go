@@ -238,11 +238,23 @@ func (a *API) createDashboard(w http.ResponseWriter, r *http.Request) {
 		Name              string `json:"name"`
 		SourceDashboardID string `json:"source_dashboard_id"`
 		MakeActive        *bool  `json:"make_active"`
+		// Configuration creates the dashboard with its content in one step, so a
+		// failed request never leaves an empty dashboard behind.
+		Configuration *struct {
+			SchemaVersion    int                         `json:"schema_version"`
+			Widgets          []dashboardWidget           `json:"widgets"`
+			Appearance       *dashboardAppearance        `json:"appearance"`
+			MaterializedFrom *dashboardTemplateReference `json:"materialized_from"`
+		} `json:"configuration"`
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 80<<10))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&body) != nil || decoder.Decode(&struct{}{}) != io.EOF {
-		writeProblem(w, http.StatusUnprocessableEntity, "invalid_dashboard", "Dashboard creation requires exactly one valid JSON object")
+		writeProblem(w, http.StatusUnprocessableEntity, "invalid_dashboard", "Dashboard creation requires exactly one valid JSON object smaller than 80 KiB")
+		return
+	}
+	if body.Configuration != nil && body.SourceDashboardID != "" {
+		writeProblem(w, http.StatusUnprocessableEntity, "invalid_dashboard", "Provide either source_dashboard_id or configuration, not both")
 		return
 	}
 	body.Name = strings.TrimSpace(body.Name)
@@ -256,6 +268,29 @@ func (a *API) createDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	item := store.DashboardPreference{ID: ids.New(), UserID: currentUser(r).ID, JobID: r.PathValue("id"), Name: body.Name, SchemaVersion: dashboardSchemaVersion, ConfigJSON: []byte(`{"widgets":null}`), CreatedAt: now, UpdatedAt: now}
+	if body.Configuration != nil {
+		config := dashboardConfig{Widgets: body.Configuration.Widgets, Appearance: body.Configuration.Appearance}
+		if body.Configuration.SchemaVersion != dashboardSchemaVersion {
+			writeProblem(w, http.StatusConflict, "unsupported_dashboard_schema", "Only dashboard schema version 1 is supported")
+			return
+		}
+		if config.Widgets == nil {
+			writeProblem(w, http.StatusUnprocessableEntity, "invalid_dashboard", "Dashboard configuration must contain a widgets array")
+			return
+		}
+		if err := validateDashboardConfig(config); err != nil {
+			writeProblem(w, http.StatusUnprocessableEntity, "invalid_dashboard", err.Error())
+			return
+		}
+		if reference := body.Configuration.MaterializedFrom; reference != nil {
+			if validateDashboardTemplateReference(*reference) != nil {
+				writeProblem(w, http.StatusUnprocessableEntity, "invalid_dashboard_template_reference", "Dashboard template provenance is invalid")
+				return
+			}
+			item.TemplateID, item.TemplateVersion, item.TemplateSchemaVersion, item.TemplateAppliedAt = reference.TemplateID, reference.TemplateVersion, reference.SchemaVersion, &now
+		}
+		item.ConfigJSON, _ = json.Marshal(config)
+	}
 	if body.SourceDashboardID != "" {
 		source, err := a.store.Dashboard(r.Context(), item.UserID, item.JobID, body.SourceDashboardID)
 		if err != nil {
@@ -283,7 +318,7 @@ func (a *API) createDashboard(w http.ResponseWriter, r *http.Request) {
 	if body.SourceDashboardID != "" {
 		action = "dashboard.duplicate"
 	}
-	_ = a.store.Audit(r.Context(), item.UserID, action, "dashboard", item.ID, map[string]any{"job_id": item.JobID, "source_dashboard_id": body.SourceDashboardID})
+	_ = a.store.Audit(r.Context(), item.UserID, action, "dashboard", item.ID, map[string]any{"job_id": item.JobID, "source_dashboard_id": body.SourceDashboardID, "template_id": item.TemplateID})
 	writeDashboardStatus(w, http.StatusCreated, created)
 }
 

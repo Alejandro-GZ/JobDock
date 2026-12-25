@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jobdock/jobdock/internal/cli"
 	"github.com/jobdock/jobdock/internal/secretbox"
 	_ "modernc.org/sqlite"
 )
@@ -582,6 +583,7 @@ func (h *harness) testObservableSeries(t *testing.T) {
 	if response.StatusCode != http.StatusAccepted {
 		t.Fatalf("metric ingestion returned %d", response.StatusCode)
 	}
+	h.testDashboardCLI(created.ID)
 	update := h.readSeriesUpdate("/api/v1/jobs/" + created.ID + "/series/stream?after=" + fmt.Sprint(snapshot.Cursor))
 	if update.Kind != "metrics" || update.Cursor <= snapshot.Cursor || len(update.Metrics) != 2 {
 		t.Fatalf("incremental SDK metric update missing: %#v", update)
@@ -613,6 +615,45 @@ func (h *harness) testObservableSeries(t *testing.T) {
 		data := h.raw(http.MethodGet, "/api/v1/jobs/"+created.ID+"/"+endpoint+"?format=csv", nil, http.StatusOK, false)
 		if !bytes.Contains(data, []byte(finished.AttemptID)) {
 			t.Fatalf("%s CSV is missing attempt identity: %s", endpoint, data)
+		}
+	}
+}
+
+// testDashboardCLI creates a dashboard with the CLI and checks it through the
+// endpoint the web interface uses.
+func (h *harness) testDashboardCLI(jobID string) {
+	h.t.Helper()
+	var token struct {
+		Token string `json:"token"`
+	}
+	h.request(http.MethodPost, "/api/v1/auth/tokens", map[string]any{"name": "e2e-dashboards", "scopes": []string{"jobs:read", "jobs:write"}}, &token, http.StatusCreated, true)
+	path := filepath.Join(h.t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte(token.Token), 0o600); err != nil {
+		h.t.Fatal(err)
+	}
+	config := `{"schema_version":1,"widgets":[{"id":"loss","type":"lineplot","size":{"columns":6,"rows":4},"position":{"x":0,"y":0},"grid_columns":12,"sources":[{"kind":"metric","name":"loss"}]}]}`
+	for _, wantCreated := range []bool{true, false} { // The second run is a retry.
+		var out, stderr bytes.Buffer
+		app := cli.New(&out, &stderr)
+		app.In = strings.NewReader(config)
+		if code := app.Run(context.Background(), []string{"--server", h.serverURL, "--token-file", path, "--format", "json", "dashboards", "create", "--name", "From CLI", "--if-not-exists", "--config", "-", jobID}); code != cli.ExitOK {
+			h.t.Fatalf("dashboards create exited with %d: %s", code, stderr.String())
+		}
+		var result struct {
+			ID      string `json:"id"`
+			Created bool   `json:"created"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Created != wantCreated {
+			h.t.Fatalf("dashboards create output %q: %v", out.String(), err)
+		}
+		var active struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Widgets []any  `json:"widgets"`
+		}
+		h.request(http.MethodGet, "/api/v1/jobs/"+jobID+"/dashboard", nil, &active, http.StatusOK, false)
+		if active.ID != result.ID || active.Name != "From CLI" || len(active.Widgets) != 1 {
+			h.t.Fatalf("dashboard shown in the job: %#v", active)
 		}
 	}
 }

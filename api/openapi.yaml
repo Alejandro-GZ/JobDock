@@ -410,6 +410,7 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
   /dashboard/templates:
     get:
+      security: [{sessionCookie: []}, {personalAccessToken: []}]
       operationId: listDashboardTemplates
       description: Return the product-maintained, framework-neutral dashboard template catalog.
       responses:
@@ -422,6 +423,7 @@ paths:
         '200': {description: Official observability semantics, content: {application/json: {schema: {$ref: '#/components/schemas/ObservabilityCatalog'}}}}
   /jobs/{jobId}/dashboard/templates/matches:
     get:
+      security: [{sessionCookie: []}, {personalAccessToken: []}]
       operationId: matchJobDashboardTemplates
       description: Match every official template against one attempt using a single bounded descriptor-catalog read.
       parameters: [{$ref: '#/components/parameters/JobID'}, {$ref: '#/components/parameters/AttemptIDQuery'}]
@@ -430,6 +432,7 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
   /jobs/{jobId}/dashboard/templates/resolve:
     post:
+      security: [{sessionCookie: []}, {personalAccessToken: []}]
       operationId: resolveJobDashboardTemplate
       description: Resolve a versioned declarative template against one attempt's bounded observable-source catalog without reading samples or changing telemetry.
       parameters: [{$ref: '#/components/parameters/JobID'}]
@@ -458,6 +461,7 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
   /jobs/{jobId}/dashboards:
     get:
+      security: [{sessionCookie: []}, {personalAccessToken: []}]
       operationId: listJobDashboards
       description: List the current user's independent dashboards for a job and identify the active and default dashboards. Dashboard configuration is job-scoped; observable availability remains attempt-scoped.
       parameters: [{$ref: '#/components/parameters/JobID'}]
@@ -466,8 +470,9 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
     post:
+      security: [{sessionCookie: []}, {personalAccessToken: []}]
       operationId: createJobDashboard
-      description: Create an empty dashboard or duplicate an existing dashboard configuration without copying telemetry.
+      description: Create an empty dashboard, create one with an initial configuration atomically, or duplicate an existing dashboard without copying telemetry. Names are unique per job and user, so repeating a request returns 409 instead of a duplicate.
       parameters: [{$ref: '#/components/parameters/JobID'}, {$ref: '#/components/parameters/CSRFToken'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DashboardCreate'}}}}
       responses:
@@ -479,6 +484,7 @@ paths:
       - {$ref: '#/components/parameters/JobID'}
       - {name: dashboardId, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 256}}
     get:
+      security: [{sessionCookie: []}, {personalAccessToken: []}]
       operationId: getJobDashboardById
       responses:
         '200': {description: Dashboard configuration, content: {application/json: {schema: {$ref: '#/components/schemas/DashboardPreference'}}}}
@@ -1897,6 +1903,16 @@ components:
         name: {type: string, minLength: 1, maxLength: 128}
         source_dashboard_id: {type: string, minLength: 1, maxLength: 256, description: When present, duplicate this dashboard's configuration and template provenance.}
         make_active: {type: boolean, default: true}
+        configuration:
+          type: object
+          additionalProperties: false
+          required: [schema_version, widgets]
+          description: Initial content, stored in the same operation. Cannot be combined with source_dashboard_id.
+          properties:
+            schema_version: {type: integer, const: 1}
+            widgets: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DashboardWidget'}}
+            appearance: {$ref: '#/components/schemas/DashboardAppearance'}
+            materialized_from: {$ref: '#/components/schemas/DashboardTemplateReference'}
     DashboardReportRequest:
       type: object
       additionalProperties: false

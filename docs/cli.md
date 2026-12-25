@@ -30,9 +30,45 @@ jobdock logs -f <job-id>
 jobdock logs --stream stderr <job-id>
 jobdock stop <job-id>
 jobdock download --output result.zip <job-id>
+jobdock dashboards list <job-id>
+jobdock dashboards templates [job-id]
+jobdock dashboards get <job-id> <dashboard-id>
+jobdock dashboards create --name NAME [options] <job-id>
 ```
 
 Add `--format json` before the command for stable JSON output. Human-readable tabular output is the default. `logs -f` uses server-acknowledged byte offsets, so polling and temporary disconnects do not download the complete log again.
+
+### Creating dashboards
+
+The smallest form creates an empty dashboard and selects it in the web interface:
+
+```sh
+jobdock dashboards create --name "Nightly" <job-id>
+```
+
+Start from an official template. `templates <job-id>` shows which ones fit the data the job reports. Sources resolve against the latest attempt unless `--attempt` names another one:
+
+```sh
+jobdock dashboards templates <job-id>
+jobdock dashboards create --name "Training" --template training-general <job-id>
+```
+
+Keep a configuration in version control and apply it to other jobs. `get` always prints JSON that `--config` accepts; use `--config -` to read standard input:
+
+```sh
+jobdock dashboards get <job-id> <dashboard-id> > dashboard.json
+jobdock dashboards create --name "Training" --config dashboard.json <other-job-id>
+```
+
+Dashboard names are unique within a job, so a retry never creates a duplicate: it ends with exit code 5 and the ID of the existing dashboard. In scripts and CI pass `--if-not-exists` to succeed with the existing dashboard instead. That dashboard is returned unchanged, even when it differs from the requested template or configuration.
+
+Options go before the job ID. `--no-activate` keeps the current dashboard selected. With `--format json` the result is one object on standard output:
+
+```json
+{"id":"…","name":"Training","job_id":"…","created":true,"active":true,"widget_count":4,"template_id":"training-general","attempt_id":"…","warnings":[]}
+```
+
+`created` is `false` when `--if-not-exists` returned an existing dashboard. `warnings` lists template sources the job does not provide; those parts are left out. Dashboards belong to the owner of the token. Creating one requires `jobs:read` and `jobs:write`; the other commands only require `jobs:read`.
 
 Exit codes are stable for automation:
 

@@ -130,7 +130,8 @@ compatibility and any controlled fallback reason.
 
 Jobs can contain up to 32 independent dashboards per user. Use
 `GET /api/v1/jobs/{jobId}/dashboards` to list their stable IDs, names, ordering,
-active selection, and deterministic default. `POST` creates an empty dashboard;
+active selection, and deterministic default. `POST` creates an empty dashboard, or
+one with content when `configuration` is present, in a single atomic operation;
 providing `source_dashboard_id` duplicates only configuration and template
 provenance, never attempt telemetry. The item endpoint supports `GET`/`PUT` for
 configuration, `PATCH` for rename, activation, and default selection, and
