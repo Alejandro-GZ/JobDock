@@ -24,7 +24,7 @@ func TestReleaseWorkflowPublishesCompleteVersionedSet(t *testing.T) {
 		"uses: ./.github/workflows/ci.yml",
 		"needs: [validate, quality]",
 		"steps.build.outputs.digest",
-		"actions/upload-artifact@v4",
+		"actions/upload-artifact@v7",
 		"release-manifest.json",
 		"schema_version: 2",
 		"--arg commit \"$GITHUB_SHA\"",
@@ -66,7 +66,7 @@ func TestReleaseWorkflowPublishesCompleteVersionedSet(t *testing.T) {
 			t.Fatalf("release workflow is missing %q", required)
 		}
 	}
-	if count := strings.Count(workflow, "uses: docker/build-push-action@v6"); count != 1 {
+	if count := strings.Count(workflow, "uses: docker/build-push-action@v7"); count != 1 {
 		t.Fatalf("release workflow declares %d image build steps, want one matrix build step", count)
 	}
 	ci := readReleaseFile(t, ".github", "workflows", "ci.yml")
