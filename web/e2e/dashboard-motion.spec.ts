@@ -94,11 +94,34 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     await expect.poll(()=>saved.widgets[0].size).toEqual({columns:12,rows:12});
     await resize(-300,-400);
     const palette = page.getByRole("complementary", { name: "Widget library" }).getByRole("button", { name: /^Bar plot/ });
-    const insertion = await page.evaluateHandle(() => new DataTransfer());
-    await palette.dispatchEvent("dragstart", { dataTransfer: insertion });
-    await tiles.first().dispatchEvent("dragover", { dataTransfer: insertion });
+    const canvas = (await page.locator("[data-dashboard-canvas]").boundingBox())!;
+    await palette.hover();
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + 200, canvas.y + 150, { steps: 6 });
+    await expect(page.locator("[data-drag-chip]")).toHaveText("Bar plot");
     await expect(tiles).toHaveCount(2);
-    await tiles.first().dispatchEvent("drop", { dataTransfer: insertion });
+    // Leaving the canvas or pressing Escape gives up on the drop.
+    await page.keyboard.press("Escape");
+    await expect(tiles).toHaveCount(1);
+    await page.mouse.up();
+    // The keyboard reaches the canvas too, one step at a time.
+    await palette.focus();
+    await page.keyboard.press("Space");
+    await expect(page.locator("[data-drag-chip]")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(tiles).toHaveCount(2);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+    await expect(page.locator("[data-drag-chip]")).toHaveCount(0);
+    await expect(tiles).toHaveCount(2);
+    await page.getByRole("tab", { name: "Format", exact: true }).click();
+    const swatch = page.getByRole("button", { name: "Apply #2563eb" }), tile = (await first.boundingBox())!;
+    await swatch.hover();
+    await page.mouse.down();
+    await page.mouse.move(tile.x + tile.width / 2, tile.y + 12, { steps: 6 });
+    await expect(first.locator('[data-paint-preview="widget"]')).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(() => (saved.widgets.find(widget => widget.id === "first") as { appearance?: { accent_color?: string } } | undefined)?.appearance?.accent_color).toBe("#2563eb");
     await expect(page.locator('[data-widget-type="barplot"]')).toHaveAttribute("data-layout-motion", enabled);
     await expect.poll(() => saved.widgets.length).toBe(2);
     await expect(first.getByRole("img", {name:"Drag to resize widget"})).toBeVisible();

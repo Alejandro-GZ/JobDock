@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +128,53 @@ func TestRichObservationsAreAttemptAwareIncrementalAndBounded(t *testing.T) {
 	getSeriesJSON(t, ownerClient, server.URL+"/api/v1/jobs/"+job.ID+"/tables?attempt_id="+attemptID+"&name=predictions&limit=1&offset=0&sort=score&order=desc&filter=accepted=true", &table)
 	if table.AttemptID != attemptID || table.Total != 2 || len(table.Items) != 1 || table.Items[0].Values["sample"] != "b" || table.Columns[1].Unit != "ratio" || !containsString(table.Tags, "table:table") {
 		t.Fatalf("typed table page: %#v", table)
+	}
+	tables := server.URL + "/api/v1/jobs/" + job.ID + "/tables"
+	for query, want := range map[string]struct {
+		rows    string
+		applied string
+	}{
+		"any=sample=a&any=sample=c":                    {"a,c", "sample"},
+		"any=accepted=true&range=score=0.7,":           {"b", "accepted,score"},
+		"range=score=0.3,0.6":                          {"a,c", "score"},
+		"any=sample=a&filter=accepted=true":            {"", "sample"},
+		"any=cluster=x&range=loss=0,1&range=sample=0,": {"a,b,c", ""},
+		"any=sample=" + url.QueryEscape("' OR 1=1 --"): {"", "sample"},
+	} {
+		var selected domain.TablePage
+		getSeriesJSON(t, ownerClient, tables+"?name=predictions&attempt_id="+attemptID+"&"+query, &selected)
+		names := []string{}
+		for _, item := range selected.Items {
+			names = append(names, item.Values["sample"].(string))
+		}
+		if strings.Join(names, ",") != want.rows || int(selected.Total) != len(names) || strings.Join(selected.FilteredBy, ",") != want.applied {
+			t.Errorf("%s: rows %v of %d filtered by %v", query, names, selected.Total, selected.FilteredBy)
+		}
+	}
+	var values domain.TableValues
+	getSeriesJSON(t, ownerClient, tables+"/values?name=predictions&column=accepted&attempt_id="+attemptID, &values)
+	if values.Total != 2 || len(values.Items) != 2 || values.Items[0] != (domain.TableValue{Value: "true", Count: 2}) || values.Items[1] != (domain.TableValue{Value: "false", Count: 1}) {
+		t.Errorf("boolean values: %#v", values)
+	}
+	values = domain.TableValues{}
+	getSeriesJSON(t, ownerClient, tables+"/values?name=predictions&column=sample&limit=1&range=score=0.5,&attempt_id="+attemptID, &values)
+	if values.Total != 2 || len(values.Items) != 1 || values.Items[0].Value != "b" {
+		t.Errorf("bounded values: %#v", values)
+	}
+	values = domain.TableValues{}
+	getSeriesJSON(t, ownerClient, tables+"/values?name=predictions&column=score&attempt_id="+attemptID, &values)
+	if values.Min == nil || values.Max == nil || *values.Min != .3 || *values.Max != .9 || len(values.Items) != 0 {
+		t.Errorf("numeric range: %#v", values)
+	}
+	for _, query := range []string{"?name=predictions&range=score=low,high", "?name=predictions&range=score=,", "?name=predictions&any=sample", "?name=predictions" + strings.Repeat("&any=sample=a", 201), "/values?name=predictions&column=unknown", "/values?name=predictions"} {
+		response, requestErr := ownerClient.Get(tables + query)
+		if requestErr != nil {
+			t.Fatal(requestErr)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%.60s returned %d", query, response.StatusCode)
+		}
 	}
 	getSeriesJSON(t, ownerClient, server.URL+"/api/v1/jobs/"+job.ID+"/tables?attempt_id="+attemptID+"&name=classes", &table)
 	if table.Total != 1 || len(table.Items) != 1 || table.Items[0].Values["category"] != "b" {

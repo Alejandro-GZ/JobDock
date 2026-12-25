@@ -41,6 +41,10 @@ test("renders a multi-dashboard report without network access", async ({ page },
   manifest.dashboards.push({...tableDashboard,id:"projection",name:"Projection",config:{widgets:[
     {...tableDashboard.config.widgets[0],id:"projection",type:"embedding_scatter",sources:[{kind:"table",name:"projection"}],size:{columns:12,rows:8}},
   ]}});
+  manifest.dashboards.push({...tableDashboard,id:"filters",name:"Filtered",config:{widgets:[
+    {...tableDashboard.config.widgets[0],id:"slicer",type:"slicer",title:"Pick a label",table_columns:["label"],size:{columns:3,rows:6}},
+    {...tableDashboard.config.widgets[0],id:"filtered",table_page_size:25,size:{columns:9,rows:6},position:{x:3,y:0}},
+  ]}});
   const encoded=Buffer.from(JSON.stringify(manifest)).toString("base64");
   const safeRuntime=runtime.replaceAll("</script","<\\/script");
   const hash=createHash("sha256").update(safeRuntime).digest("base64");
@@ -114,6 +118,15 @@ test("renders a multi-dashboard report without network access", async ({ page },
   await expect(page.locator("output")).toContainText("sample-1199");
   await page.getByRole("button", {name:"Zoom in",exact:true}).click();
   await page.screenshot({path:testInfo.outputPath("offline-projection.png"),fullPage:true});
+  // Filters between widgets work over the rows in the file.
+  await page.getByRole("tab", {name:"Filtered",exact:true}).click();
+  const grid=page.locator('[data-widget-id="filtered"]');
+  await expect(grid.getByText("400 rows",{exact:false}).first()).toBeVisible();
+  await page.getByRole("region", {name:"Pick a label slicer"}).getByRole("checkbox", {name:/^Beta/}).check();
+  await expect(grid.getByRole("cell", {name:"Beta",exact:true})).toBeVisible();
+  await expect(grid.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", {name:"Clear label filter"}).click();
+  await expect(grid.locator("tbody tr")).toHaveCount(25);
   expect(runtimeErrors).toEqual([]);
   expect(externalRequests).toEqual([]);
 });

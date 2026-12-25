@@ -28,4 +28,13 @@ export const tableHandlers = [http.get("/api/v1/jobs/story-job/tables", async ({
   });
   const offset = Math.max(0, Number(params.get("offset") ?? 0)), limit = Math.max(1, Number(params.get("limit") ?? 50));
   return HttpResponse.json({ ...source, name, total: rows.length, items: rows.slice(offset, offset + limit) });
+}), http.get("/api/v1/jobs/story-job/tables/values", ({ request }) => {
+  const params = new URL(request.url).searchParams, source = fixtureTable(params.get("name") ?? ""), column = source?.columns.find(item => item.name === params.get("column"));
+  if (!source || !column) return HttpResponse.json({ detail: "Unknown Storybook table fixture" }, { status: 404 });
+  const values = source.items.map(row => row.values[column.name]).filter(value => value != null), numbers = values.filter(value => typeof value === "number");
+  if (numbers.length) return HttpResponse.json({ column: column.name, type: column.type, items: [], total: numbers.length, min: Math.min(...numbers), max: Math.max(...numbers) });
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(String(value), (counts.get(String(value)) ?? 0) + 1);
+  const items = [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  return HttpResponse.json({ column: column.name, type: column.type, items: items.slice(0, Number(params.get("limit") ?? 100)), total: items.length });
 })];

@@ -1,6 +1,6 @@
 import { dashboardWidgetsToLayout } from "./dashboard-layout";
 
-export type DashboardWidgetType = "lineplot" | "loss_curve" | "learning_curve" | "anomaly_timeline" | "feature_importance" | "shap_summary" | "partial_dependence" | "embedding_scatter" | "cluster_scatter" | "barplot" | "area_chart" | "stacked_bar" | "scatterplot" | "starplot" | "histogram" | "boxplot" | "violin" | "heatmap" | "correlation_heatmap" | "confusion_matrix" | "data_grid" | "roc_curve" | "precision_recall_curve" | "calibration_curve" | "prediction_vs_actual" | "residual_plot" | "bubble_chart" | "parallel_coordinates" | "pie_chart" | "donut_chart" | "treemap" | "waterfall" | "progress" | "logs" | "kpi" | "gauge";
+export type DashboardWidgetType = "lineplot" | "loss_curve" | "learning_curve" | "anomaly_timeline" | "feature_importance" | "shap_summary" | "partial_dependence" | "embedding_scatter" | "cluster_scatter" | "barplot" | "area_chart" | "stacked_bar" | "scatterplot" | "starplot" | "histogram" | "boxplot" | "violin" | "heatmap" | "correlation_heatmap" | "confusion_matrix" | "data_grid" | "roc_curve" | "precision_recall_curve" | "calibration_curve" | "prediction_vs_actual" | "residual_plot" | "bubble_chart" | "parallel_coordinates" | "pie_chart" | "donut_chart" | "treemap" | "waterfall" | "progress" | "logs" | "kpi" | "gauge" | "slicer";
 export type ScalarAggregation = "last" | "min" | "max" | "avg";
 export type DashboardSourceKind = "metric" | "resource" | "distribution" | "matrix" | "table" | "progress" | "log";
 export type DashboardSourceRole = "x" | "y" | "size" | "color" | "category" | "value" | "id" | "parent" | "kind";
@@ -91,6 +91,8 @@ export type DashboardWidget = {
   feature_importance_absolute?: boolean;
   shap_mode?: "beeswarm"|"bar";
   projection_color_by?: "label"|"cluster"|"color";
+  /** What a slicer over metrics or resources filters by; over a table it is the only entry of table_columns. */
+  slicer_dimension?: "series"|"step"|"time";
   appearance?: DashboardWidgetAppearance;
 };
 
@@ -135,7 +137,8 @@ export type DashboardSummary = {id:string;name:string;sort_order:number;is_defau
 export type DashboardList = {items:DashboardSummary[];active_dashboard_id:string;default_dashboard_id:string};
 export type DashboardPreference = DashboardSummary & { schema_version: number; widgets: DashboardWidget[] | null; appearance?:DashboardAppearance; compatibility: DashboardCompatibility; materialized_from?: DashboardTemplateMaterialization | null; fallback_reason?: "unsupported_schema_version" | "invalid_saved_configuration" | "unsupported_widgets_omitted" | "unsupported_widget_appearance_omitted" };
 
-export const dashboardTemplateSchemaVersion=1;
+/** The server rejects dashboards with more. */
+export const maxDashboardWidgets=64;
 
 export type DashboardSources = {
   metrics: string[];
@@ -188,12 +191,13 @@ export const widgetCatalog: ReadonlyArray<{ type: DashboardWidgetType; label: st
   { type: "logs", label: "Logs", description: "Live stdout, stderr, or both streams.",category:"operational" },
   { type: "kpi", label: "KPI / Scorecard", description: "A scalar summary with optional delta and threshold state.",category:"summaries" },
   { type: "gauge", label: "Gauge / Bullet", description: "A scalar value against a target, thresholds, and configurable domain.",category:"summaries" },
+  { type: "slicer", label: "Slicer", description: "Filters the other widgets by category, series, step, time, or numeric range.",category:"operational" },
 ];
 
 export const dashboardSchemaVersion=1;
 
 export function restoreDashboardWidgets(value:unknown):DashboardWidget[]|null{
-  if(!Array.isArray(value)||value.length>64)return null;
+  if(!Array.isArray(value)||value.length>maxDashboardWidgets)return null;
   const types=new Set(widgetCatalog.map(item=>item.type)),kinds=new Set<DashboardSourceKind>(["metric","resource","distribution","matrix","table","progress","log"]);
   const widgets:DashboardWidget[]=[];
   for(const candidate of value){
@@ -204,7 +208,7 @@ export function restoreDashboardWidgets(value:unknown):DashboardWidget[]|null{
     const scalar=item.type==="kpi"||item.type==="gauge",tabular=compatibleSourceKinds(item.type as DashboardWidgetType).includes("table"),categorical=item.type==="pie_chart"||item.type==="donut_chart";
     widgets.push({
       id:item.id,type:item.type as DashboardWidgetType,title:typeof item.title==="string"?item.title.trim().slice(0,120):undefined,
-      size:{columns:clampColumns(item.size.columns*factor),rows:clampRows(item.size.rows*factor)},position:{x:Math.max(0,Math.min(11,(item.position.x||0)*factor)),y:Math.max(0,(item.position.y||0)*factor)},sources:item.sources.map(source=>({...source})),x_axis:item.x_axis==="step"?"step":"time",grid_columns:12,time_range:validRange(item.time_range)?item.time_range:"all",
+      size:{columns:clampColumns(item.size.columns*factor),rows:clampRows(item.size.rows*factor)},position:{x:Math.max(0,Math.min(11,(item.position.x||0)*factor)),y:Math.max(0,(item.position.y||0)*factor)},sources:(item.type==="slicer"&&item.sources.some(source=>source.kind==="table")?item.sources.filter(source=>source.kind==="table").slice(0,1):item.sources).map(source=>({...source})),x_axis:item.x_axis==="step"?"step":"time",grid_columns:12,time_range:validRange(item.time_range)?item.time_range:"all",
       ...(item.type==="histogram"&&finiteBetween(item.histogram_bins,2,256)?{histogram_bins:Math.round(item.histogram_bins!)}:{}),
       ...(item.type==="gauge"?{gauge_max_mode:item.gauge_max_mode==="fixed"&&finite(item.gauge_max_value)&&item.gauge_max_value!>0?"fixed":"historical",gauge_max_value:finite(item.gauge_max_value)&&item.gauge_max_value!>0?item.gauge_max_value:undefined,gauge_style:item.gauge_style==="bullet"?"bullet":"gauge"}:{}),
       ...(scalar?{scalar_aggregation:["last","min","max","avg"].includes(String(item.scalar_aggregation))?item.scalar_aggregation:"last",target_value:finite(item.target_value)?item.target_value:undefined,warning_value:finite(item.warning_value)?item.warning_value:undefined,critical_value:finite(item.critical_value)?item.critical_value:undefined,domain_min:finite(item.domain_min)?item.domain_min:undefined,domain_max:finite(item.domain_max)?item.domain_max:item.type==="gauge"&&finite(item.gauge_max_value)?item.gauge_max_value:undefined,threshold_direction:item.threshold_direction==="lower_is_worse"?"lower_is_worse":"higher_is_worse",show_delta:item.type==="kpi"&&item.show_delta===true||undefined}:{}),
@@ -215,6 +219,7 @@ export function restoreDashboardWidgets(value:unknown):DashboardWidget[]|null{
       ...(item.type==="feature_importance"?{feature_importance_top_n:finiteBetween(item.feature_importance_top_n,1,100)?Math.round(item.feature_importance_top_n!):undefined,feature_importance_absolute:item.feature_importance_absolute===true||undefined}:{}),
       ...(item.type==="shap_summary"?{shap_mode:item.shap_mode==="bar"?"bar":"beeswarm"}:{}),
       ...(item.type==="embedding_scatter"||item.type==="cluster_scatter"?{projection_color_by:item.projection_color_by==="cluster"?"cluster":item.projection_color_by==="color"?"color":"label"}:{}),
+      ...(item.type==="slicer"?item.sources.some(source=>source.kind==="table")?{table_columns:Array.isArray(item.table_columns)?item.table_columns.filter(value=>typeof value==="string").slice(0,1):undefined,table_sort_by:undefined,table_sort_order:undefined,table_page_size:undefined}:{table_columns:undefined,slicer_dimension:item.slicer_dimension==="step"||item.slicer_dimension==="time"?item.slicer_dimension:"series" as const}:{}),
       appearance:restoreAppearance(item.type as DashboardWidgetType,item.appearance),
     });
   }
@@ -251,9 +256,9 @@ export function createDashboardWidget(type: DashboardWidgetType, sources: Dashbo
   return {
     id,
     type,
-    size: { columns: type === "progress" || type === "logs" ? 12 : type==="kpi"?3:6, rows: type === "logs" ? 6 : type==="kpi"?2:3 },
+    size: { columns: type === "progress" || type === "logs" ? 12 : type==="kpi"||type==="slicer"?3:6, rows: type === "logs" ? 6 : type==="kpi"?2:3 },
     position: { x: 0, y: Number.MAX_SAFE_INTEGER },
-    sources: type==="logs"?[{kind:"log",name:"stdout"}]:type==="scatterplot"&&numeric.length?[{...numeric[0],role:"x"},{...(numeric[1]??numeric[0]),role:"y"}]:type==="starplot"?numeric.slice(0,Math.min(5,numeric.length)):type==="histogram"||type==="boxplot"||type==="violin"?(sources.distributions??[]).slice(0,16).map(name=>({kind:"distribution" as const,name})):source ? [source] : [],
+    sources: type==="logs"?[{kind:"log",name:"stdout"}]:type==="scatterplot"&&numeric.length?[{...numeric[0],role:"x"},{...(numeric[1]??numeric[0]),role:"y"}]:type==="starplot"?numeric.slice(0,Math.min(5,numeric.length)):type==="slicer"&&source?.kind!=="table"?numeric.slice(0,64):type==="histogram"||type==="boxplot"||type==="violin"?(sources.distributions??[]).slice(0,16).map(name=>({kind:"distribution" as const,name})):source ? [source] : [],
     x_axis: "time",
     grid_columns:12,time_range:"all",
     ...(scalar?{scalar_aggregation:"last" as const,threshold_direction:"higher_is_worse" as const}:{}),
@@ -281,11 +286,7 @@ export function changeDashboardWidgetType(widget: DashboardWidget, type: Dashboa
 }
 const singleSourceTypes = new Set<DashboardWidgetType>(["kpi", "gauge", "heatmap", "correlation_heatmap", "confusion_matrix", "data_grid", "prediction_vs_actual", "residual_plot", "feature_importance", "shap_summary", "partial_dependence", "embedding_scatter", "cluster_scatter", "bubble_chart", "parallel_coordinates", "pie_chart", "donut_chart", "treemap", "waterfall", "progress"]);
 
-export function removeDashboardWidget(widgets: DashboardWidget[], id: string) {
-  return layoutDashboardWidgets(widgets.filter(widget => widget.id !== id));
-}
-
-export function layoutDashboardWidgets(widgets: DashboardWidget[]) {
+function layoutDashboardWidgets(widgets: DashboardWidget[]) {
   const occupied = new Set<string>();
   return widgets.map(widget => {
     const columns = clampColumns(widget.size.columns), rows = clampRows(widget.size.rows);
@@ -300,20 +301,11 @@ export function layoutDashboardWidgets(widgets: DashboardWidget[]) {
   });
 }
 
-export function moveDashboardWidget(widgets: DashboardWidget[], id: string, target: string | "earlier" | "later") {
-  const ordered = [...widgets].sort((a,b)=>a.position.y-b.position.y||a.position.x-b.position.x);
-  const from = ordered.findIndex(widget=>widget.id===id);
-  const to = target === "earlier" ? from-1 : target === "later" ? from+1 : ordered.findIndex(widget=>widget.id===target);
-  if (from < 0 || to < 0 || to >= ordered.length || from === to) return layoutDashboardWidgets(ordered);
-  const [item] = ordered.splice(from,1);
-  ordered.splice(to,0,item);
-  return layoutDashboardWidgets(ordered);
-}
-
 export function compatibleSourceKinds(type: DashboardWidgetType): DashboardSourceKind[] {
 	if(type==="loss_curve"||type==="learning_curve"||type==="anomaly_timeline")return ["metric"];
   if (type === "confusion_matrix" || type === "heatmap" || type === "correlation_heatmap") return ["matrix"];
   if (type === "progress") return ["progress"];
+  if (type === "slicer") return ["table","metric","resource"];
   if(type === "logs") return ["log"];
   if(type==="histogram"||type==="boxplot"||type==="violin")return ["distribution"];
   if(["data_grid","roc_curve","precision_recall_curve","calibration_curve","prediction_vs_actual","residual_plot","feature_importance","shap_summary","partial_dependence","embedding_scatter","cluster_scatter","bubble_chart","parallel_coordinates","pie_chart","donut_chart","treemap","waterfall"].includes(type))return ["table"];
@@ -321,6 +313,7 @@ export function compatibleSourceKinds(type: DashboardWidgetType): DashboardSourc
 }
 
 function firstCompatibleSource(type: DashboardWidgetType, sources: DashboardSources): DashboardWidgetSource | undefined {
+  if (type === "slicer" && sources.tables?.[0]) return { kind: "table", name: sources.tables[0] };
   if (type === "progress") return sources.progress ? { kind: "progress", name: "progress" } : undefined;
   if(type === "logs")return sources.logs?{kind:"log",name:"stdout"}:undefined;
   if(type==="histogram"||type==="boxplot"||type==="violin")return sources.distributions?.[0]?{kind:"distribution",name:sources.distributions[0]}:undefined;

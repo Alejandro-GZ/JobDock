@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compatibleSourceKinds, createDashboardWidget, defaultDashboardWidgets, layoutDashboardWidgets, moveDashboardWidget, removeDashboardWidget, restoreDashboardWidgets, widgetCatalog } from "./dashboard-widgets";
+import { compatibleSourceKinds, createDashboardWidget, defaultDashboardWidgets, restoreDashboardWidgets, widgetCatalog } from "./dashboard-widgets";
 
 const sources={metrics:["loss","accuracy"],resources:["cpu"],matrices:["validation"],progress:true,logs:true};
 
@@ -14,7 +14,7 @@ describe("dashboard widget model",()=>{
   });
 
   it("supports the complete catalog without mutating telemetry or existing widgets",()=>{
-    expect(widgetCatalog.map(item=>item.type)).toEqual(["lineplot","loss_curve","learning_curve","anomaly_timeline","barplot","area_chart","stacked_bar","scatterplot","starplot","histogram","boxplot","violin","heatmap","correlation_heatmap","confusion_matrix","data_grid","roc_curve","precision_recall_curve","calibration_curve","prediction_vs_actual","residual_plot","feature_importance","shap_summary","partial_dependence","embedding_scatter","cluster_scatter","bubble_chart","parallel_coordinates","pie_chart","donut_chart","treemap","waterfall","progress","logs","kpi","gauge"]);
+    expect(widgetCatalog.map(item=>item.type)).toEqual(["lineplot","loss_curve","learning_curve","anomaly_timeline","barplot","area_chart","stacked_bar","scatterplot","starplot","histogram","boxplot","violin","heatmap","correlation_heatmap","confusion_matrix","data_grid","roc_curve","precision_recall_curve","calibration_curve","prediction_vs_actual","residual_plot","feature_importance","shap_summary","partial_dependence","embedding_scatter","cluster_scatter","bubble_chart","parallel_coordinates","pie_chart","donut_chart","treemap","waterfall","progress","logs","kpi","gauge","slicer"]);
     expect(new Set(widgetCatalog.map(item=>item.category))).toEqual(new Set(["trends","relationships","summaries","diagnostics","operational"]));
     const original=defaultDashboardWidgets(sources),snapshot=structuredClone(original);
     const added=widgetCatalog.map((item,index)=>createDashboardWidget(item.type,sources,`new-${index}`));
@@ -26,9 +26,7 @@ describe("dashboard widget model",()=>{
     expect(added.find(widget=>widget.type==="gauge")).toMatchObject({gauge_style:"gauge",scalar_aggregation:"last"});
     expect(added.find(widget=>widget.type==="scatterplot")).not.toHaveProperty("scalar_aggregation");
     expect(added.find(widget=>widget.type==="lineplot")).not.toHaveProperty("gauge_max_mode");
-    const removed=removeDashboardWidget(original,original[1].id);
     expect(original).toEqual(snapshot);
-    expect(removed).toHaveLength(original.length-1);
     expect(compatibleSourceKinds("lineplot")).toEqual(["metric","resource"]);
   });
 
@@ -45,19 +43,8 @@ describe("dashboard widget model",()=>{
     expect(subtle[0].appearance).toMatchObject({border_style:"subtle",border_color:"#123abc"});
   });
 
-  it("reorders without overlapping occupied grid cells",()=>{
-    const widgets=layoutDashboardWidgets([
-      {id:"one",type:"lineplot",size:{columns:1,rows:2},position:{x:0,y:0},sources:[]},
-      {id:"two",type:"barplot",size:{columns:1,rows:1},position:{x:0,y:0},sources:[]},
-      {id:"three",type:"progress",size:{columns:2,rows:1},position:{x:0,y:0},sources:[]},
-    ]);
-    expect(widgets.map(item=>item.position)).toEqual([{x:0,y:0},{x:1,y:0},{x:2,y:0}]);
-    const moved=moveDashboardWidget(widgets,"three","earlier");
-    expect(moved.map(item=>item.id)).toEqual(["one","three","two"]);
-  });
-
   it("preserves canonical positions across save/restore and recovers overlapping old layouts",()=>{
-    const widgets=layoutDashboardWidgets([createDashboardWidget("kpi",sources,"one"),createDashboardWidget("kpi",sources,"two")]);
+    const widgets=[createDashboardWidget("kpi",sources,"one"),createDashboardWidget("kpi",sources,"two")].map(widget=>({...widget,position:{x:0,y:0},grid_columns:12 as const}));
     widgets[1].position={x:7,y:8};
     expect(restoreDashboardWidgets(JSON.parse(JSON.stringify(widgets)))?.map(widget=>widget.position)).toEqual([{x:0,y:0},{x:7,y:8}]);
     widgets[1].position={x:0,y:0};

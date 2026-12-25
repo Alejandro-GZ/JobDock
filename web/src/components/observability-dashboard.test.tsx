@@ -22,12 +22,17 @@ describe("ObservabilityDashboard", () => {
         expect(await screen.findByText("Choose a widget from the library, or drag one here.")).toBeTruthy();
         for (const heading of ["Trends", "Relationships", "Summaries", "Diagnostics", "Operational"])
             expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
-        const palette = screen.getByText("Bar plot").closest("[draggable=true]")!, zone = document.querySelector("[data-dashboard-canvas]")!, transfer = dataTransfer();
-        fireEvent.dragStart(palette, { dataTransfer: transfer });
-        fireEvent.dragOver(zone, { dataTransfer: transfer });
+        const palette = screen.getByRole("button", { name: /^Bar plot/ }), canvas = "[data-dashboard-canvas]";
+        const outside = await dragOver(palette, canvas);
+        expect(document.querySelector('[data-widget-type="barplot"]')).toBeTruthy();
+        fireEvent.keyDown(document, { code: "Escape" });
+        await waitFor(() => expect(document.querySelector('[data-widget-type="barplot"]')).toBeNull());
+        outside.drop();
+        expect(changed).not.toHaveBeenCalled();
+        const drag = await dragOver(palette, canvas);
         expect(document.querySelector('[data-widget-type="barplot"]')).toBeTruthy();
         expect(changed).not.toHaveBeenCalled();
-        fireEvent.drop(zone, { dataTransfer: transfer });
+        drag.drop();
         await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
         await user.type(screen.getByRole("searchbox", { name: "Search widgets" }), "gau");
         expect(screen.queryByText("Bar plot", { selector: "button *" })).toBeNull();
@@ -35,6 +40,14 @@ describe("ObservabilityDashboard", () => {
         await waitFor(() => expect(document.querySelector('[data-widget-type="gauge"]')).toBeTruthy());
         expect(changed.mock.calls.at(-1)?.[0]).toHaveLength(2);
         expect(document.querySelectorAll('[data-resize-handle="se"]')).toHaveLength(2);
+    });
+    it("stops adding widgets at the limit the server accepts", async () => {
+        const changed = vi.fn(), saved = Array.from({ length: 64 }, (_, index) => ({ id: `w${index}`, type: "kpi" as const, size: { columns: 1, rows: 1 }, position: { x: index % 12, y: Math.floor(index / 12) }, sources: [], grid_columns: 12 as const }));
+        render(wrap(<ObservabilityDashboard jobID="job" attemptID="attempt" ready editMode numericSources={[]} matrices={[]} markers={[]} initialWidgets={saved} onWidgetsChange={changed}/>));
+        await waitFor(() => expect(document.querySelectorAll("[data-widget-id]")).toHaveLength(64));
+        fireEvent.click(screen.getByRole("button", { name: /^Bar plot/ }));
+        expect(document.querySelectorAll("[data-widget-id]")).toHaveLength(64);
+        expect(changed).not.toHaveBeenCalled();
     });
     it("undoes, redoes, duplicates and removes from the keyboard", async () => {
         const saved = [{ id: "first", type: "kpi" as const, size: { columns: 4, rows: 2 }, position: { x: 0, y: 0 }, sources: [], grid_columns: 12 as const }], tiles = () => document.querySelectorAll("[data-widget-id]");
@@ -135,11 +148,25 @@ describe("ObservabilityDashboard", () => {
     });
     it("previews paint targets and creates three-stop gradients from quick colors",async()=>{
         const changed=vi.fn(),source={kind:"metric" as const,name:"temperature",title:"Temperature",unit:"°C",points:[{timestamp:1,value:40}]},saved=[{id:"gauge",type:"gauge" as const,size:{columns:4,rows:3},position:{x:0,y:0},sources:[{kind:"metric" as const,name:"temperature"}],grid_columns:4 as const}];
-        render(wrap(<ObservabilityDashboard jobID="job" attemptID="attempt" ready editMode numericSources={[source]} matrices={[]} markers={[]} initialWidgets={saved} onWidgetsChange={changed}/>));fireEvent.mouseDown(await screen.findByRole("tab",{name:"Format"}));const color=screen.getByRole("button",{name:"Apply #2563eb"}),clear=screen.getByRole("button",{name:"Remove explicit color"}),tile=document.querySelector<HTMLElement>('[data-widget-id="gauge"]')!,transfer=dataTransfer();fireEvent.dragStart(color,{dataTransfer:transfer});fireEvent.dragOver(tile,{dataTransfer:transfer});expect(tile.querySelector('[data-paint-preview="widget"]')).toBeTruthy();fireEvent.drop(tile,{dataTransfer:transfer});await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.gradient).toHaveLength(3));expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBe("#2563eb");const sourceColor=dataTransfer();fireEvent.dragStart(color,{dataTransfer:sourceColor});let sourceTarget=tile.querySelector<HTMLElement>("[data-series-target]")!;fireEvent.dragOver(sourceTarget,{dataTransfer:sourceColor});expect(sourceTarget.dataset.paintPreview).toBe("series");fireEvent.drop(sourceTarget,{dataTransfer:sourceColor});await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.series["metric:temperature"].color).toBe("#2563eb"));const sourceClear=dataTransfer();fireEvent.dragStart(clear,{dataTransfer:sourceClear});sourceTarget=tile.querySelector<HTMLElement>("[data-series-target]")!;fireEvent.dragOver(sourceTarget,{dataTransfer:sourceClear});fireEvent.drop(sourceTarget,{dataTransfer:sourceClear});await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.series["metric:temperature"]).toBeUndefined());const widgetClear=dataTransfer();fireEvent.dragStart(clear,{dataTransfer:widgetClear});fireEvent.dragOver(tile,{dataTransfer:widgetClear});fireEvent.drop(tile,{dataTransfer:widgetClear});await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.gradient).toBeUndefined());expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBeUndefined();
+        render(wrap(<ObservabilityDashboard jobID="job" attemptID="attempt" ready editMode numericSources={[source]} matrices={[]} markers={[]} initialWidgets={saved} onWidgetsChange={changed}/>));fireEvent.mouseDown(await screen.findByRole("tab",{name:"Format"}));const color=screen.getByRole("button",{name:"Apply #2563eb"}),clear=screen.getByRole("button",{name:"Remove explicit color"}),tile=document.querySelector<HTMLElement>('[data-widget-id="gauge"]')!,surface="[data-widget-surface]",series="[data-series-target]";
+        let drag=await dragOver(color,surface);
+        expect(tile.querySelector('[data-paint-preview="widget"]')).toBeTruthy();
+        drag.drop();
+        await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.gradient).toHaveLength(3));
+        expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBe("#2563eb");
+        drag=await dragOver(color,series);
+        expect(tile.querySelector<HTMLElement>(series)!.dataset.paintPreview).toBe("series");
+        drag.drop();
+        await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.series["metric:temperature"].color).toBe("#2563eb"));
+        (await dragOver(clear,series)).drop();
+        await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.series["metric:temperature"]).toBeUndefined());
+        (await dragOver(clear,surface)).drop();
+        await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.gradient).toBeUndefined());
+        expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBeUndefined();
     });
     it("keeps a custom color until it is explicitly applied or dragged",async()=>{
         const changed=vi.fn(),source={kind:"metric" as const,name:"temperature",title:"Temperature",unit:"°C",points:[{timestamp:1,value:40}]},saved=[{id:"gauge",type:"gauge" as const,size:{columns:4,rows:3},position:{x:0,y:0},sources:[{kind:"metric" as const,name:"temperature"}],grid_columns:4 as const}];
-        render(wrap(<ObservabilityDashboard jobID="job" attemptID="attempt" ready editMode numericSources={[source]} matrices={[]} markers={[]} initialWidgets={saved} onWidgetsChange={changed}/>));fireEvent.mouseDown(await screen.findByRole("tab",{name:"Format"}));const tile=document.querySelector<HTMLElement>('[data-widget-id="gauge"]')!;fireEvent.click(tile.querySelector("[data-widget-surface]")!);fireEvent.change(screen.getByLabelText("Custom color hex"),{target:{value:"#123456"}});expect(changed).not.toHaveBeenCalled();await userEvent.click(screen.getByRole("button",{name:"Apply custom color"}));await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBe("#123456"));expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.gradient).toHaveLength(3);const transfer=dataTransfer();fireEvent.dragStart(screen.getByRole("button",{name:"Drag custom color #123456"}),{dataTransfer:transfer});expect(transfer.getData("text/jobdock-appearance-color")).toBe("#123456");
+        render(wrap(<ObservabilityDashboard jobID="job" attemptID="attempt" ready editMode numericSources={[source]} matrices={[]} markers={[]} initialWidgets={saved} onWidgetsChange={changed}/>));fireEvent.mouseDown(await screen.findByRole("tab",{name:"Format"}));const tile=document.querySelector<HTMLElement>('[data-widget-id="gauge"]')!;fireEvent.click(tile.querySelector("[data-widget-surface]")!);fireEvent.change(screen.getByLabelText("Custom color hex"),{target:{value:"#123456"}});expect(changed).not.toHaveBeenCalled();await userEvent.click(screen.getByRole("button",{name:"Apply custom color"}));await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBe("#123456"));expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.gradient).toHaveLength(3);(await dragOver(screen.getByRole("button",{name:"Remove explicit color"}),"[data-widget-surface]")).drop();await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBeUndefined());fireEvent.change(screen.getByLabelText("Custom color hex"),{target:{value:"#123456"}});(await dragOver(screen.getByRole("button",{name:"Drag custom color #123456"}),"[data-widget-surface]")).drop();await waitFor(()=>expect(changed.mock.calls.at(-1)?.[0]?.[0].appearance.accent_color).toBe("#123456"));
     });
     it("configures widget data and time range from its editing shell", async () => {
         const user = userEvent.setup(), changed = vi.fn(), sources = [{ kind: "metric" as const, name: "loss", title: "loss", unit: "ratio", points: [{ timestamp: 1, value: .8, step: 1 }] }, { kind: "metric" as const, name: "duration", title: "duration", unit: "seconds", points: [{ timestamp: 1, value: 8, step: 1 }] }], saved = [{ id: "loss", type: "lineplot" as const, size: { columns: 2, rows: 1 }, position: { x: 0, y: 0 }, sources: [{ kind: "metric" as const, name: "loss" }], grid_columns: 4 as const }];
@@ -201,4 +228,16 @@ describe("ObservabilityDashboard", () => {
         await user.click(screen.getByRole("button", { name: "Apply" }));
     });
 });
-function dataTransfer() { const values = new Map<string, string>(); return { effectAllowed: "all", dropEffect: "move", files: [], items: [], get types(){return[...values.keys()]}, setData: (key: string, value: string) => values.set(key, value), getData: (key: string) => values.get(key) ?? "", clearData: () => values.clear(), setDragImage: () => undefined }; }
+
+/** Picks up `source` with the mouse and holds it over `target`, the only thing on screen with a size. */
+async function dragOver(source: Element, target: string) {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const [start, size] = this.matches(target) ? [10, 100] : [-1, 0];
+        return { x: start, y: start, left: start, top: start, width: size, height: size, right: start + size, bottom: start + size, toJSON: () => undefined };
+    });
+    fireEvent.mouseDown(source, { button: 0, clientX: 900, clientY: 900 });
+    fireEvent.mouseMove(document, { clientX: 910, clientY: 910 });
+    let step = 0;
+    await waitFor(() => { fireEvent.mouseMove(document, { clientX: 50 + step++ % 9, clientY: 50 }); expect(document.querySelector('[data-paint-preview], [data-widget-type="barplot"]')).toBeTruthy(); });
+    return { drop: () => { fireEvent.mouseUp(document); rect.mockRestore(); } };
+}

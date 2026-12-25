@@ -34,6 +34,7 @@ export function regressionChart(table: TablePage | undefined, options: { residua
     axes: { x: chartAxis(options.residual && options.basis === "prediction" ? "Prediction" : "Actual", unit), y: chartAxis(options.residual ? `Residual (${definition.replaceAll("_", " ")})` : "Prediction", unit) },
     tooltip: { format: point => `${point.group}: x ${regressionFormat(point.x)}${unit ? ` ${unit}` : ""}, y ${regressionFormat(point.y)}${unit ? ` ${unit}` : ""}` },
     legend: { visible: true, items: groups.map((group, index) => ({ id: group, title: group, color: colors[index % colors.length] })) } };
-  const summary = table?.metadata?.summary;
+  // Reported scores describe the whole table, not a filtered part of it.
+  const summary = table?.filtered_by?.length ? undefined : table?.metadata?.summary;
   return { ...model, points, residual: options.residual, summaries: summary && typeof summary === "object" ? Object.entries(summary).filter(([, value]) => Number.isFinite(Number(value))).map(([key, value]) => ({ title: key.toUpperCase(), value: regressionFormat(Number(value)) })) : [] };
 }

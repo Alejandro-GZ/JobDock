@@ -72,6 +72,7 @@ type dashboardWidget struct {
 	FeatureAbsolute    bool                       `json:"feature_importance_absolute,omitempty"`
 	ShapMode           string                     `json:"shap_mode,omitempty"`
 	ProjectionColorBy  string                     `json:"projection_color_by,omitempty"`
+	SlicerDimension    string                     `json:"slicer_dimension,omitempty"`
 	Appearance         *dashboardWidgetAppearance `json:"appearance,omitempty"`
 }
 type dashboardWidgetAppearance struct {
@@ -577,7 +578,10 @@ func validateDashboardConfig(config dashboardConfig) error {
 			return dashboardError("Widget tabular configuration is invalid")
 		}
 		tabular := map[string]bool{"data_grid": true, "roc_curve": true, "precision_recall_curve": true, "calibration_curve": true, "prediction_vs_actual": true, "residual_plot": true, "feature_importance": true, "shap_summary": true, "partial_dependence": true, "embedding_scatter": true, "cluster_scatter": true, "bubble_chart": true, "parallel_coordinates": true, "pie_chart": true, "donut_chart": true, "treemap": true, "waterfall": true}[widget.Type]
-		if !tabular && (len(widget.TableColumns) > 0 || widget.TableSortBy != "" || widget.TableSortOrder != "" || widget.TablePageSize != 0 || widget.NormalizeAxes != nil || widget.CategoryLimit != 0 || widget.GroupSmall != nil) {
+		if err := validateDashboardSlicer(widget); err != nil {
+			return err
+		}
+		if !tabular && (len(widget.TableColumns) > 0 && widget.Type != "slicer" || widget.TableSortBy != "" || widget.TableSortOrder != "" || widget.TablePageSize != 0 || widget.NormalizeAxes != nil || widget.CategoryLimit != 0 || widget.GroupSmall != nil) {
 			return dashboardError("Tabular configuration is only valid for table-backed widgets")
 		}
 		if widget.NormalizeAxes != nil && widget.Type != "parallel_coordinates" {
@@ -667,6 +671,26 @@ func validateDashboardConfig(config dashboardConfig) error {
 			if source.Role != "" && !map[string]bool{"x": true, "y": true, "size": true, "color": true, "category": true, "value": true, "id": true, "parent": true, "kind": true}[source.Role] {
 				return dashboardError("Widget source role is invalid")
 			}
+		}
+	}
+	return nil
+}
+
+// A slicer filters by one table column, or by the series, steps or capture time
+// of numeric sources.
+func validateDashboardSlicer(widget dashboardWidget) error {
+	if widget.SlicerDimension != "" && (widget.Type != "slicer" || widget.SlicerDimension != "series" && widget.SlicerDimension != "step" && widget.SlicerDimension != "time") {
+		return dashboardError("Slicer dimension must be series, step, or time")
+	}
+	if widget.Type != "slicer" {
+		return nil
+	}
+	if len(widget.TableColumns) > 1 {
+		return dashboardError("A slicer filters by one table column")
+	}
+	for _, source := range widget.Sources {
+		if source.Kind == "table" && (len(widget.Sources) > 1 || widget.SlicerDimension != "") || source.Kind != "table" && len(widget.TableColumns) > 0 {
+			return dashboardError("A slicer uses either one table or numeric series")
 		}
 	}
 	return nil
@@ -852,7 +876,7 @@ func validDashboardColor(value string) bool {
 }
 
 func supportedDashboardWidgetTypes() map[string]bool {
-	return map[string]bool{"lineplot": true, "loss_curve": true, "learning_curve": true, "anomaly_timeline": true, "feature_importance": true, "shap_summary": true, "partial_dependence": true, "embedding_scatter": true, "cluster_scatter": true, "barplot": true, "area_chart": true, "stacked_bar": true, "scatterplot": true, "starplot": true, "histogram": true, "boxplot": true, "violin": true, "heatmap": true, "correlation_heatmap": true, "confusion_matrix": true, "data_grid": true, "roc_curve": true, "precision_recall_curve": true, "calibration_curve": true, "prediction_vs_actual": true, "residual_plot": true, "bubble_chart": true, "parallel_coordinates": true, "pie_chart": true, "donut_chart": true, "treemap": true, "waterfall": true, "progress": true, "logs": true, "kpi": true, "gauge": true}
+	return map[string]bool{"lineplot": true, "loss_curve": true, "learning_curve": true, "anomaly_timeline": true, "feature_importance": true, "shap_summary": true, "partial_dependence": true, "embedding_scatter": true, "cluster_scatter": true, "barplot": true, "area_chart": true, "stacked_bar": true, "scatterplot": true, "starplot": true, "histogram": true, "boxplot": true, "violin": true, "heatmap": true, "correlation_heatmap": true, "confusion_matrix": true, "data_grid": true, "roc_curve": true, "precision_recall_curve": true, "calibration_curve": true, "prediction_vs_actual": true, "residual_plot": true, "bubble_chart": true, "parallel_coordinates": true, "pie_chart": true, "donut_chart": true, "treemap": true, "waterfall": true, "progress": true, "logs": true, "kpi": true, "gauge": true, "slicer": true}
 }
 
 func supportedDashboardSourceKinds() map[string]bool {

@@ -13,9 +13,9 @@ export function regressionDomains(model: RegressionModel) {
     y: model.residual ? extent(model.points.map(point => point.y).concat(0)) : common };
 }
 /** Observation layers can be combined with either diagnostic reference layer. */
-export function regressionScatterLayers(model: RegressionModel): SeriesOption[] {
+export function regressionScatterLayers(model: RegressionModel, selected?: ReadonlySet<string>): SeriesOption[] {
   return model.series.map((series, index) => ({ id: `regression-${index}`, name: series.title, type: "scatter", symbolSize: 8,
-    data: series.points.map(point => [point.x, point.y]), itemStyle: { color: series.color.startsWith("var(") ? undefined : series.color, opacity: .78 },
+    data: series.points.map(point => [point.x, point.y]), itemStyle: { color: series.color.startsWith("var(") ? undefined : series.color, opacity: selected?.size && !selected.has(series.title) ? .15 : .78 },
     emphasis: { focus: "series" } }));
 }
 /** A separate silent layer keeps the baseline visible when groups are hidden. */
@@ -25,7 +25,7 @@ export function regressionReferenceLayer(model: RegressionModel): SeriesOption {
     markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { type: "dashed", opacity: .65 },
       data: model.residual ? [{ yAxis: 0 }] : [[{ coord: [x[0], x[0]] }, { coord: [x[1], x[1]] }]] } };
 }
-export function regressionOption(model: RegressionModel): EChartsOption {
+export function regressionOption(model: RegressionModel, selected?: ReadonlySet<string>): EChartsOption {
   const domains = regressionDomains(model);
   const axisTitle = (axis: "x" | "y") => `${model.axes[axis].title}${model.unit ? ` (${model.unit})` : ""}`;
   return { animation: false, grid: { left: 64, right: 16, top: 16, bottom: 64 },
@@ -37,6 +37,6 @@ export function regressionOption(model: RegressionModel): EChartsOption {
       const point = model.series[item.seriesIndex ?? -1]?.points[item.dataIndex];
       return point ? `<div style="max-width:240px;white-space:normal;overflow-wrap:anywhere">${escape(model.tooltip.format(point))}</div>` : "";
     } },
-    series: [...regressionScatterLayers(model), regressionReferenceLayer(model)],
+    series: [...regressionScatterLayers(model, selected), regressionReferenceLayer(model)],
   };
 }

@@ -1,18 +1,17 @@
-import { useMemo, useState, type DragEvent } from "react";
+import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { DragSource } from "@/components/dashboard-dnd";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { widgetCatalog, widgetCategoryLabels, type DashboardWidgetType, type WidgetCatalogCategory } from "@/lib/dashboard-widgets";
 import { widgetIcons } from "@/lib/widget-icons";
 
-export function WidgetLibrary({ open, onToggle, hasData, onAdd, onDragStart, onDragEnd }: {
+export function WidgetLibrary({ open, onToggle, hasData, onAdd }: {
   open: boolean;
   onToggle: () => void;
   hasData: (type: DashboardWidgetType) => boolean;
   onAdd: (type: DashboardWidgetType) => void;
-  onDragStart: (event: DragEvent<HTMLElement>, type: DashboardWidgetType) => void;
-  onDragEnd: () => void;
 }) {
   const [search, setSearch] = useState(""), [onlyAvailable, setOnlyAvailable] = useState(false);
   const available = useMemo(() => new Set(widgetCatalog.filter(item => hasData(item.type)).map(item => item.type)), [hasData]);
@@ -34,13 +33,13 @@ export function WidgetLibrary({ open, onToggle, hasData, onAdd, onDragStart, onD
           <h3 id={`widget-category-${category}`} className="mb-1 text-xs font-medium text-muted-foreground">{widgetCategoryLabels[category]}</h3>
           <div className="-mx-1.5">{visible.filter(item => item.category === category).map(item => {
             const Icon = widgetIcons[item.type], ready = available.has(item.type);
-            return <button type="button" key={item.type} draggable title={`${item.description}${ready ? "" : " No compatible data in this attempt yet."}`}
-              onClick={() => onAdd(item.type)} onDragStart={event => onDragStart(event, item.type)} onDragEnd={onDragEnd}
-              className="group/add flex h-8 w-full cursor-grab items-center gap-2 rounded-md px-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing">
+            return <DragSource key={item.type} drag={{ kind: "widget", type: item.type }} title={`${item.description}${ready ? "" : " No compatible data in this attempt yet."}`}
+              onClick={() => onAdd(item.type)}
+              className="group/add flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
               <Icon className={cn("size-4 shrink-0", ready ? "text-primary" : "text-muted-foreground/60")} aria-hidden/>
               <span className={cn("min-w-0 flex-1 truncate", !ready && "text-muted-foreground")}>{item.label}</span>
               {ready ? <Plus className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/add:opacity-100 group-focus-visible/add:opacity-100" aria-hidden/> : <span className="shrink-0 text-[11px] text-muted-foreground">No data</span>}
-            </button>;
+            </DragSource>;
           })}</div>
         </section>)}
         {!visible.length && <p className="py-6 text-center text-sm text-muted-foreground">No widgets match.</p>}

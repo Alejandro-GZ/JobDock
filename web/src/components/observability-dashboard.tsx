@@ -1,16 +1,21 @@
+import { DashboardSkeleton, ChartSkeleton } from "@/components/skeletons";
 import { Dialog, DialogContent } from "@/components/motion-primitives/dialog";
+import { DashboardDnd, useDropTarget, type AppearanceDrag, type DashboardDrag, type DashboardDragHandlers, type DropTarget } from "@/components/dashboard-dnd";
+import { EmptyState } from "@/components/empty-state";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { DashboardGrid, dashboardCellAt } from "@/components/dashboard-grid";
 import { useMotionPreference } from "@/lib/motion";
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import { AlignVerticalJustifyStart, CopyPlus, Download, GripVertical, LayoutDashboard, Maximize2, PaintBucket, Paintbrush, Redo2, Settings2, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { AlignVerticalJustifyStart, CopyPlus, Download, FunnelX, GripVertical, LayoutDashboard, Maximize2, PaintBucket, Paintbrush, Redo2, Settings2, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { ConfusionMatrixWidget } from "@/components/confusion-matrix-widget";
 import { DataGridWidget } from "@/components/data-grid-widget";
 import type { StreamName } from "@/components/live-logs";
 import { ProgressWidget } from "@/components/progress-widget";
+import { SlicerWidget } from "@/components/slicer-widget";
 import { ScalarSummaryWidget } from "@/components/scalar-summary-widget";
-import { type ChartMarker } from "@/components/time-series-chart";
+import { type ChartMarker } from "@/lib/series";
 import { WidgetDataEditor, sourceKey, temporalWidget, widgetDataProblem, widgetSourceOptions, type NumericWidgetSource, type WidgetSourceOption } from "@/components/widget-data-editor";
-import { InspectorTabs, WidgetInspector, appearancePreview, applyAppearance, widgetLabel, type AppearanceDragState, type InspectorTab } from "@/components/widget-inspector";
+import { InspectorTabs, WidgetInspector, appearancePreview, applyAppearance, widgetLabel, type InspectorTab } from "@/components/widget-inspector";
 import { WidgetLibrary } from "@/components/widget-library";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,8 +23,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { arrangeDashboardWidgets, duplicateDashboardWidget, insertDashboardWidget, tidyDashboardWidgets } from "@/lib/dashboard-arrange";
 import { layoutToDashboardWidgets } from "@/lib/dashboard-layout";
-import { createDashboardWidget, defaultDashboardWidgets, restoreDashboardWidgets, type DashboardAppearance, type DashboardSourceKind, type DashboardSources, type DashboardWidget, type DashboardWidgetType } from "@/lib/dashboard-widgets";
+import { createDashboardWidget, defaultDashboardWidgets, maxDashboardWidgets, restoreDashboardWidgets, type DashboardAppearance, type DashboardSourceKind, type DashboardSources, type DashboardWidget, type DashboardWidgetType } from "@/lib/dashboard-widgets";
 import { effectiveColors, gradientFromColors, paletteByRef, supportsGradient } from "@/lib/dashboard-palettes";
+import { DashboardFilterBar } from "@/components/dashboard-filter-bar";
+import type { PlotInteraction } from "@/components/observation-plot";
+import { filterNumericSources, removeFilter, setFilter, toggleFilterValue, widgetIsFiltered, type DashboardFilter } from "@/lib/dashboard-filters";
+import { DashboardFilters, loadedTableColumns, useDashboardFilters, type DashboardFilterContext } from "@/lib/use-dashboard-filters";
+import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { useUndoHistory } from "@/lib/use-undo-history";
 import { downloadCsv, widgetCsv } from "@/lib/widget-csv";
 import type { DistributionObservation, MatrixObservation, ObservableSourceDescriptor, ProgressState } from "@/types";
@@ -62,7 +73,7 @@ type Props = {
     sourceWarnings?: Array<{ widgetID?: string; source?: string; message: string }>;
 };
 const DashboardAppearanceContext = createContext<DashboardAppearance | undefined>(undefined);
-type PaintTarget = { widgetID: string; seriesKey?: string };
+const noFilters: DashboardFilter[] = [];
 type Snapshot = { widgets: DashboardWidget[]; appearance?: DashboardAppearance };
 type TimeRange = NonNullable<DashboardWidget["time_range"]>;
 const wideEditorQuery = "(min-width: 1280px)";
@@ -81,9 +92,14 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
     const reduced = useMotionPreference(), [resizing, setResizing] = useState(false), [resizePreview, setResizePreview] = useState<DashboardWidget[] | null>(null);
     const [widgets, setWidgets] = useState<DashboardWidget[]>([]), [preview, setPreview] = useState<DashboardWidget[] | null>(null), [dragging, setDragging] = useState("");
     const [libraryOpen, setLibraryOpen] = useState(true), [inspectorOpen, setInspectorOpen] = useState(true), [inspectorTab, setInspectorTab] = useState<InspectorTab>("data"), [selectedID, setSelectedID] = useState(""), [configuringID, setConfiguringID] = useState("");
-    const [appearanceDrag, setAppearanceDrag] = useState<AppearanceDragState>(), [paintTarget, setPaintTarget] = useState<PaintTarget>();
+    const [drag, setDrag] = useState<DashboardDrag>(), [paintTarget, setPaintTarget] = useState<DropTarget>();
     const [timeRange, setTimeRange] = useState<TimeRange>(), [expandedID, setExpandedID] = useState("");
-    const section = useRef<HTMLElement>(null), initialized = useRef(""), appliedReplacement = useRef(""), hydrating = useRef(false), observedWidgets = useRef(widgets), palette = useRef<DashboardWidget | undefined>(undefined);
+    const [filters, setFilters] = useState<DashboardFilter[]>([]);
+    // Another attempt has other values and steps, so nothing selected before applies to it.
+    useEffect(() => setFilters([]), [attemptID]);
+    const filtering = !editMode && !embedded, activeFilters = filtering ? filters : noFilters;
+    const filterContext = useMemo<DashboardFilterContext>(() => ({ jobID, attemptID, filters, enabled: filtering, set: next => setFilters(current => setFilter(current, next)), toggle: (target, value, additive) => setFilters(current => toggleFilterValue(current, target, value, additive)), clear: target => setFilters(current => removeFilter(current, target)) }), [jobID, attemptID, filters, filtering]);
+    const section = useRef<HTMLElement>(null), initialized = useRef(""), appliedReplacement = useRef(""), hydrating = useRef(false), observedWidgets = useRef(widgets), incoming = useRef<DashboardWidget | undefined>(undefined);
     const history = useUndoHistory<Snapshot>(), clearHistory = history.clear;
     const sourceOptions = useMemo<WidgetSourceOption[]>(() => {
         const options: WidgetSourceOption[] = [...numericSources];
@@ -140,8 +156,10 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
     };
     const undo = () => restore(history.undo({ widgets, appearance: dashboardAppearance })), redo = () => restore(history.redo({ widgets, appearance: dashboardAppearance }));
     const reveal = (id: string) => { setSelectedID(id); requestAnimationFrame(() => [...section.current?.querySelectorAll<HTMLElement>("[data-widget-id]") ?? []].find(tile => tile.dataset.widgetId === id)?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" })); };
-    const add = (type: DashboardWidgetType) => { const item = createDashboardWidget(type, sources); commit(insertDashboardWidget(widgets, item)); reveal(item.id); };
-    const duplicate = (id: string) => { const copyID = createDashboardWidget("kpi", sources).id; commit(duplicateDashboardWidget(widgets, id, copyID)); reveal(copyID); };
+    /** Says so instead of letting the save fail later. */
+    const full = () => { if (widgets.length < maxDashboardWidgets) return false; toast.error(`A dashboard holds up to ${maxDashboardWidgets} widgets`, { description: "Remove one, or continue in another dashboard." }); return true; };
+    const add = (type: DashboardWidgetType) => { if (full()) return; const item = createDashboardWidget(type, sources); commit(insertDashboardWidget(widgets, item)); reveal(item.id); };
+    const duplicate = (id: string) => { if (full()) return; const copyID = createDashboardWidget("kpi", sources).id; commit(duplicateDashboardWidget(widgets, id, copyID)); reveal(copyID); };
     const remove = (id: string) => { commit(widgets.filter(item => item.id !== id)); if (selectedID === id) setSelectedID(""); };
     const configure = (id: string, tab: InspectorTab) => { setSelectedID(id); setInspectorTab(tab); setInspectorOpen(true); };
 
@@ -163,36 +181,35 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
         return () => window.removeEventListener("keydown", listen);
     }, [editMode]);
 
-    const finishDrag = () => { setPreview(null); setDragging(""); setAppearanceDrag(undefined); setPaintTarget(undefined); palette.current = undefined; };
-    const over = (event: DragEvent, target: PaintTarget) => {
-        const types = event.dataTransfer.types;
-        if (types.includes("text/jobdock-dashboard-palette")) { event.preventDefault(); setPaintTarget({ widgetID: "dashboard" }); return; }
-        if (types.some(type => type.startsWith("text/jobdock-appearance"))) { if (target.widgetID !== "dashboard") { event.preventDefault(); setPaintTarget(target); } return; }
-        const grid = section.current?.querySelector("[data-dashboard-grid]");
-        if (!palette.current || !grid) return;
-        event.preventDefault();
-        const cell = dashboardCellAt(grid, event.clientX, event.clientY), next = insertDashboardWidget(widgets, palette.current, cell);
-        setPreview(current => sameLayout(current, next) ? current : next);
+    const finishDrag = () => { setPreview(null); setDragging(""); setDrag(undefined); setPaintTarget(undefined); incoming.current = undefined; };
+    const dragHandlers: DashboardDragHandlers = {
+        onStart: next => {
+            setDrag(next);
+            if (next.kind === "widget") { incoming.current = createDashboardWidget(next.type, sources); setDragging(incoming.current.id); }
+        },
+        onMove: (_drag, target, point) => {
+            if (!incoming.current) { setPaintTarget(target); return; }
+            const grid = section.current?.querySelector("[data-dashboard-grid]"), next = target && grid ? insertDashboardWidget(widgets, incoming.current, dashboardCellAt(grid, point.x, point.y)) : null;
+            setPreview(current => next && sameLayout(current, next) ? current : next);
+        },
+        onDrop: (dropped, target) => {
+            const added = incoming.current, widget = widgets.find(item => item.id === target?.widgetID);
+            if (target && added && !full()) { commit(preview ?? insertDashboardWidget(widgets, added)); setSelectedID(added.id); }
+            else if (added) { /* Dropped outside, or no room for it. */ }
+            else if (target && dropped.kind === "dashboard") changeAppearance({ schema_version: 1, palette: { id: dropped.value, version: 1 } });
+            else if (widget && dropped.kind !== "widget" && dropped.kind !== "dashboard") update(target?.seriesKey ? withSeriesColor(widget, target.seriesKey, dropped.kind === "clear" ? undefined : dropped.kind === "color" ? dropped.value : paletteByRef({ id: dropped.value, version: 1 })?.colors[0]) : applyAppearance(widget, dropped));
+            finishDrag();
+        },
+        onCancel: finishDrag,
     };
-    const drop = (event: DragEvent, target?: DashboardWidget, seriesKey?: string) => {
-        event.preventDefault();
-        const data = (type: string) => event.dataTransfer.getData(`text/jobdock-${type}`), dashboardPalette = data("dashboard-palette"), paletteID = data("appearance-palette"), color = data("appearance-color"), clear = data("appearance-clear");
-        if (dashboardPalette) changeAppearance({ schema_version: 1, palette: { id: dashboardPalette, version: 1 } });
-        else if (target && (paletteID || color || clear)) {
-            if (seriesKey) update(withSeriesColor(target, seriesKey, clear ? undefined : color || paletteByRef({ id: paletteID, version: 1 })?.colors[0]));
-            else update(applyAppearance(target, clear ? { kind: "clear", value: "clear" } : paletteID ? { kind: "palette", value: paletteID } : { kind: "color", value: color }));
-        }
-        else if (palette.current) { const added = palette.current; commit(preview ?? insertDashboardWidget(widgets, added)); setSelectedID(added.id); }
-        finishDrag();
-    };
-    const leave = (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) { setPaintTarget(undefined); if (event.currentTarget.hasAttribute("data-dashboard-canvas")) setPreview(null); } };
+    const appearanceDrag = drag && drag.kind !== "widget" ? drag : undefined;
 
     const temporal = widgets.some(item => temporalWidget(item.type));
     const view = (widget: DashboardWidget) => <DashboardWidgetView jobID={jobID} attemptID={attemptID} widget={!editMode && timeRange && temporalWidget(widget.type) ? { ...widget, time_range: timeRange } : widget} numericSources={numericSources} sourceOptions={sourceOptions} progress={progress} matrices={matrices} distributions={distributions} markers={markers} editing={editMode} onUpdate={next => update(timeRange && temporalWidget(widget.type) ? { ...next, time_range: next.time_range === timeRange ? widget.time_range : next.time_range } : next)}/>;
-    const canvasStyle: CSSProperties = { background: paintTarget?.widgetID === "dashboard" && appearanceDrag ? appearancePreview(appearanceDrag) : paletteByRef(dashboardAppearance?.palette)?.surface?.background };
-    return <DashboardAppearanceContext.Provider value={dashboardAppearance}><section ref={section} aria-label="Metrics dashboard" className="relative flex h-full min-h-0 flex-col">
+    const canvasStyle: CSSProperties = { background: paintTarget && appearanceDrag?.kind === "dashboard" ? appearancePreview(appearanceDrag) : paletteByRef(dashboardAppearance?.palette)?.surface?.background };
+    return <DashboardAppearanceContext.Provider value={dashboardAppearance}><DashboardFilters.Provider value={filterContext}><DashboardDnd drag={drag} {...dragHandlers}><section ref={section} aria-label="Metrics dashboard" className="relative flex h-full min-h-0 flex-col">
     {requestedEditMode && !wideEditor && <p role="status" className="mx-2 mb-2 shrink-0 rounded border bg-background p-2 text-xs shadow">Layout editing is available on screens at least 1280px wide. Here you can change what each widget shows and how it looks.</p>}
-    {!ready ? <div className="h-full animate-pulse rounded-md bg-muted/30 motion-reduce:animate-none"/> : <>
+    {!ready ? <DashboardSkeleton/> : <>
       {editMode ? <div role="toolbar" aria-label="Dashboard editing" className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
           <ToolbarButton label="Undo" hint="Undo (Ctrl+Z)" icon={<Undo2 className="size-4"/>} disabled={!history.canUndo} onClick={undo}/>
           <ToolbarButton label="Redo" hint="Redo (Ctrl+Y)" icon={<Redo2 className="size-4"/>} disabled={!history.canRedo} onClick={redo}/>
@@ -201,9 +218,10 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
           <p className="ml-2 truncate text-xs text-muted-foreground">{selected ? "Ctrl+D duplicates, Delete removes, Esc clears the selection." : "Drag widgets to arrange them. Changes are saved automatically."}</p>
         </div>
         : temporal && !embedded && <div role="group" aria-label="Dashboard time range" className="mb-1.5 flex shrink-0 flex-wrap items-center gap-0.5">{([undefined, "1h", "6h", "24h", "7d", "all"] as const).map(value => <button type="button" key={value ?? "saved"} aria-pressed={timeRange === value} title={value ? undefined : "Use the range saved in each widget"} onClick={() => setTimeRange(value)} className={cn("h-7 rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring", timeRange === value ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>{value === undefined ? "As saved" : value === "all" ? "All" : `Last ${value}`}</button>)}</div>}
+      {filtering && <DashboardFilterBar filters={filters} onClear={filterContext.clear} onClearAll={() => setFilters([])}/>}
       <div className="flex min-h-0 flex-1 overflow-hidden bg-background">
-      {editMode && <WidgetLibrary open={libraryOpen} onToggle={() => setLibraryOpen(value => !value)} hasData={hasData} onAdd={add} onDragStart={(event, type) => { const item = createDashboardWidget(type, sources); palette.current = item; setDragging(item.id); event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData("text/jobdock-widget-type", type); }} onDragEnd={finishDrag}/>}
-      <div data-dashboard-canvas className={cn("relative min-w-0 flex-1 overflow-auto", editMode && "dashboard-canvas-grid p-2")} style={canvasStyle} onClick={event => { if (editMode && !(event.target as Element).closest("[data-widget-id]")) setSelectedID(""); }} onDragOver={event => over(event, { widgetID: "dashboard" })} onDragLeave={leave} onDrop={event => drop(event)}>
+      {editMode && <WidgetLibrary open={libraryOpen} onToggle={() => setLibraryOpen(value => !value)} hasData={hasData} onAdd={add}/>}
+      <DashboardCanvas className={cn("relative min-w-0 flex-1 overflow-auto", editMode && "dashboard-canvas-grid p-2")} style={canvasStyle} onClick={event => { if (editMode && !(event.target as Element).closest("[data-widget-id]")) setSelectedID(""); }}>
         {editMode && dragging && <div className="pointer-events-none absolute inset-1 rounded-md border-2 border-dashed border-primary/50" aria-hidden/>}
         {ordered.length === 0 && <div className="absolute inset-2"><EmptyDashboard editing={editMode}/></div>}
         <DashboardGrid widgets={displayed} editing={editMode} direct={Boolean(dragging) || resizing} reduced={reduced}
@@ -211,23 +229,21 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
           onResizeStart={id => { setResizing(true); setSelectedID(id); }} onResize={layout => setResizePreview(layoutToDashboardWidgets(layout, widgets))} onResizeStop={layout => { commitLayout(layout); setResizePreview(null); setResizing(false); }}>
           {ordered.map(widget => {
             const warning = sourceWarnings.find(item => item.widgetID === widget.id || widget.sources.some(source => item.source === `${source.kind}:${source.name}`));
-            return <div key={widget.id} data-widget-id={widget.id} data-widget-type={widget.type} data-position={`${widget.position.x},${widget.position.y}`} data-size={`${widget.size.columns}x${widget.size.rows}`} data-layout-motion={editMode && !reduced && !dragging && !resizing ? "enabled" : "disabled"} className={cn("group/tile relative min-h-0 min-w-0", editMode && selectedID === widget.id && "z-10")}
-              onDragOver={event => { event.stopPropagation(); over(event, { widgetID: widget.id }); }} onDragLeave={leave} onDrop={event => { event.stopPropagation(); drop(event, widget); }}>
+            return <div key={widget.id} data-widget-id={widget.id} data-widget-type={widget.type} data-position={`${widget.position.x},${widget.position.y}`} data-size={`${widget.size.columns}x${widget.size.rows}`} data-layout-motion={editMode && !reduced && !dragging && !resizing ? "enabled" : "disabled"} className={cn("group/tile relative min-h-0 min-w-0", editMode && selectedID === widget.id && "z-10")}>
               {warning && <span role="note" title={warning.message} className="absolute right-1 top-1 z-40 grid size-5 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300"><TriangleAlert className="size-3.5"/><span className="sr-only">Export note: {warning.message}</span></span>}
               {editMode ? <EditWidgetShell widget={widget} selected={selectedID === widget.id} appearanceDrag={appearanceDrag} paintTarget={paintTarget}
-                  onSeriesOver={(event, seriesKey) => { event.stopPropagation(); over(event, { widgetID: widget.id, seriesKey }); }} onSeriesLeave={leave} onSeriesDrop={(event, seriesKey) => { event.stopPropagation(); drop(event, widget, seriesKey); }}
                   onSelect={() => setSelectedID(widget.id)} onConfigure={tab => configure(widget.id, tab)} onDuplicate={() => duplicate(widget.id)} onRemove={() => remove(widget.id)}
                   onNudge={(dx, dy, resize) => { const next = arrangeDashboardWidgets(widgets, widget.id, resize ? { w: Math.min(12 - widget.position.x, widget.size.columns + dx), h: widget.size.rows + dy } : { x: widget.position.x + dx, y: widget.position.y + dy }); if (!sameLayout(widgets, next)) commit(next, `nudge:${widget.id}`); }}>{view(widget)}</EditWidgetShell>
-                : <>{view(widget)}{compactEdit ? <CompactEditActions type={widget.type} name={widget.title || widgetLabel(widget.type)} onConfigure={tab => { setInspectorTab(tab); setConfiguringID(widget.id); }}/> : !embedded && <WidgetViewActions widget={timeRange && temporalWidget(widget.type) ? { ...widget, time_range: timeRange } : widget} numericSources={numericSources} onExpand={() => setExpandedID(widget.id)}/>}</>}
+                : <>{view(widget)}{compactEdit ? <CompactEditActions type={widget.type} name={widget.title || widgetLabel(widget.type)} onConfigure={tab => { setInspectorTab(tab); setConfiguringID(widget.id); }}/> : !embedded && <WidgetViewActions widget={timeRange && temporalWidget(widget.type) ? { ...widget, time_range: timeRange } : widget} numericSources={numericSources} filters={activeFilters} onExpand={() => setExpandedID(widget.id)}/>}{activeFilters.length > 0 && widget.type !== "slicer" && <UnfilteredNote jobID={jobID} attemptID={attemptID} widget={widget} numericSources={numericSources} filters={activeFilters}/>}</>}
             </div>;
           })}
         </DashboardGrid>
-      </div>
-      {editMode && <WidgetInspector open={inspectorOpen} onToggle={() => setInspectorOpen(value => !value)} tab={inspectorTab} onTabChange={setInspectorTab} widget={selected} sources={sourceOptions} dashboardSources={sources} onUpdate={update} dashboardAppearance={dashboardAppearance} onDashboardAppearanceChange={changeAppearance} onDragState={setAppearanceDrag} onDragEnd={finishDrag}/>}
+      </DashboardCanvas>
+      {editMode && <WidgetInspector open={inspectorOpen} onToggle={() => setInspectorOpen(value => !value)} tab={inspectorTab} onTabChange={setInspectorTab} widget={selected} sources={sourceOptions} dashboardSources={sources} onUpdate={update} dashboardAppearance={dashboardAppearance} onDashboardAppearanceChange={changeAppearance}/>}
     </div></>}
     <Dialog open={!!configuring} onOpenChange={open => { if (!open) setConfiguringID(""); }}><DialogContent className="flex h-[85dvh] max-w-lg flex-col p-0">{configuring && <><DialogHeader className="shrink-0 px-4 pr-10 pt-4"><DialogTitle>Settings · {configuring.title || widgetLabel(configuring.type)}</DialogTitle><DialogDescription>Changes are saved automatically.</DialogDescription></DialogHeader><InspectorTabs tab={inspectorTab} onTabChange={setInspectorTab} widget={configuring} sources={sourceOptions} dashboardSources={sources} onUpdate={update} dashboardAppearance={dashboardAppearance} onDashboardAppearanceChange={changeAppearance}/></>}</DialogContent></Dialog>
     <Dialog open={!!expanded} onOpenChange={open => { if (!open) setExpandedID(""); }}><DialogContent className="flex h-[92dvh] max-w-[96vw] flex-col">{expanded && <><DialogHeader className="shrink-0 pr-8"><DialogTitle>{expanded.title || widgetLabel(expanded.type)}</DialogTitle><DialogDescription className="truncate">{sourceDescription(expanded)}</DialogDescription></DialogHeader><div className="min-h-0 flex-1">{view(expanded)}</div></>}</DialogContent></Dialog>
-  </section></DashboardAppearanceContext.Provider>;
+  </section></DashboardDnd></DashboardFilters.Provider></DashboardAppearanceContext.Provider>;
 
     function commitLayout(layout: Parameters<typeof layoutToDashboardWidgets>[0]) { const next = layoutToDashboardWidgets(layout, widgets); if (!sameLayout(widgets, next)) commit(next); }
 }
@@ -244,30 +260,35 @@ function ToolbarButton({ label, hint, icon, ...props }: { label: string; hint: s
     return <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-8" aria-label={label} {...props}>{icon}</Button></TooltipTrigger><TooltipContent>{hint}</TooltipContent></Tooltip>;
 }
 
+function DashboardCanvas(props: ComponentProps<"div">) {
+    return <div ref={useDropTarget({}, "the dashboard")} data-dashboard-canvas {...props}/>;
+}
+function SeriesTarget({ widgetID, seriesKey, name, color, active }: { widgetID: string; seriesKey: string; name: string; color?: string; active?: AppearanceDrag }) {
+    return <span ref={useDropTarget({ widgetID, seriesKey }, `series ${name}`)} data-series-target data-paint-preview={active ? "series" : undefined} className="flex max-w-48 items-center gap-1.5 rounded-full border bg-background px-2.5 py-1 text-xs shadow-sm" style={active ? { background: appearancePreview(active) } : undefined}>
+      <i className="size-2 shrink-0 rounded-full" style={{ background: color ?? "var(--muted-foreground)" }}/><span className="truncate">{name}</span></span>;
+}
+
 /** Live preview under a selection layer: grab it anywhere, act on it from its toolbar. */
-function EditWidgetShell({ widget, selected, appearanceDrag, paintTarget, children, onSelect, onNudge, onConfigure, onDuplicate, onRemove, onSeriesOver, onSeriesLeave, onSeriesDrop }: {
+function EditWidgetShell({ widget, selected, appearanceDrag, paintTarget, children, onSelect, onNudge, onConfigure, onDuplicate, onRemove }: {
     widget: DashboardWidget;
     selected: boolean;
-    appearanceDrag?: AppearanceDragState;
-    paintTarget?: PaintTarget;
+    appearanceDrag?: AppearanceDrag;
+    paintTarget?: DropTarget;
     children: ReactNode;
     onSelect: () => void;
     onNudge: (dx: number, dy: number, resize: boolean) => void;
     onConfigure: (tab: InspectorTab) => void;
     onDuplicate: () => void;
     onRemove: () => void;
-    onSeriesOver: (event: DragEvent, key: string) => void;
-    onSeriesLeave: (event: DragEvent) => void;
-    onSeriesDrop: (event: DragEvent, key: string) => void;
 }) {
     const label = widgetLabel(widget.type), arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const surface = useDropTarget({ widgetID: widget.id }, widget.title || label);
     const painting = appearanceDrag && appearanceDrag.kind !== "dashboard", target = painting && paintTarget?.widgetID === widget.id ? paintTarget : undefined;
     return <>
       <div inert className="pointer-events-none h-full select-none">{children}</div>
-      <div data-widget-surface className={cn("dashboard-drag-handle absolute inset-0 z-20 cursor-grab touch-none rounded-md ring-inset active:cursor-grabbing", selected ? "ring-2 ring-primary" : "ring-primary/40 hover:ring-1 group-focus-within/tile:ring-1")} onClick={onSelect} onDoubleClick={() => onConfigure("data")}/>
+      <div ref={surface} data-widget-surface className={cn("dashboard-drag-handle absolute inset-0 z-20 cursor-grab touch-none rounded-md ring-inset active:cursor-grabbing", selected ? "ring-2 ring-primary" : "ring-primary/40 hover:ring-1 group-focus-within/tile:ring-1")} onClick={onSelect} onDoubleClick={() => onConfigure("data")}/>
       {target && !target.seriesKey && <div data-paint-preview="widget" className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-md border-2 border-current" style={{ background: appearancePreview(appearanceDrag!) }}><span className="rounded-full bg-background/85 p-2 shadow"><PaintBucket className="size-5"/></span></div>}
-      {painting && widget.sources.length > 0 && <div className="pointer-events-none absolute inset-x-2 bottom-2 z-40 flex flex-wrap justify-center gap-1.5">{widget.sources.map(source => { const key = sourceKey(source), active = target?.seriesKey === key; return <span data-series-target data-paint-preview={active ? "series" : undefined} key={`${key}:${source.role ?? ""}`} className="pointer-events-auto flex max-w-48 items-center gap-1.5 rounded-full border bg-background px-2.5 py-1 text-xs shadow-sm" style={active ? { background: appearancePreview(appearanceDrag!) } : undefined}
-        onDragOver={event => onSeriesOver(event, key)} onDragLeave={onSeriesLeave} onDrop={event => onSeriesDrop(event, key)}><i className="size-2 shrink-0 rounded-full" style={{ background: widget.appearance?.series?.[key]?.color ?? "var(--muted-foreground)" }}/><span className="truncate">{source.name}</span></span>; })}</div>}
+      {painting && widget.sources.length > 0 && <div className="pointer-events-none absolute inset-x-2 bottom-2 z-40 flex flex-wrap justify-center gap-1.5">{widget.sources.map(source => { const key = sourceKey(source), active = target?.seriesKey === key; return <SeriesTarget key={`${key}:${source.role ?? ""}`} widgetID={widget.id} seriesKey={key} name={source.name} color={widget.appearance?.series?.[key]?.color} active={active ? appearanceDrag : undefined}/>; })}</div>}
       <div role="toolbar" aria-label={`${widget.title || label} widget actions`} className={cn("absolute right-1 top-1 z-30 flex rounded-md border bg-popover p-0.5 shadow-sm transition-opacity motion-reduce:transition-none", painting ? "invisible" : selected ? "opacity-100" : "opacity-0 focus-within:opacity-100 group-hover/tile:opacity-100")}>
         <button type="button" className="dashboard-drag-handle grid size-7 cursor-grab touch-none place-items-center rounded text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing" aria-label={`Move ${label} widget`} title="Drag to move. Arrow keys move one cell; Shift+arrows resize." onClick={onSelect} onKeyDown={event => { const delta = arrows[event.key]; if (delta) { event.preventDefault(); onNudge(...delta, event.shiftKey); } }}><GripVertical className="size-4"/></button>
         <TileAction label="Configure widget data" hint="Data" icon={<Settings2 className="size-3.5"/>} onClick={() => onConfigure("data")}/>
@@ -289,18 +310,30 @@ function CompactEditActions({ type, name, onConfigure }: { type: DashboardWidget
 /** These keep their own controls (pages, value mode) in the bottom right corner. */
 const actionsOnLeft = new Set<DashboardWidgetType>(["data_grid", "feature_importance", "shap_summary", "confusion_matrix", "heatmap", "correlation_heatmap"]);
 /** Reading tools for one widget; kept out of the way until the tile is hovered or focused. */
-function WidgetViewActions({ widget, numericSources, onExpand }: { widget: DashboardWidget; numericSources: NumericWidgetSource[]; onExpand: () => void }) {
+function WidgetViewActions({ widget, numericSources, filters, onExpand }: { widget: DashboardWidget; numericSources: NumericWidgetSource[]; filters: DashboardFilter[]; onExpand: () => void }) {
     const exportable = widget.sources.some(reference => numericSources.some(item => sourceKey(item) === sourceKey(reference) && item.points.length > 0)), name = widget.title || widgetLabel(widget.type);
-    const download = () => { const csv = widgetCsv(widget, numericSources); if (csv) downloadCsv(name, csv); };
+    const download = () => { const own = numericSources.filter(item => widget.sources.some(reference => sourceKey(reference) === sourceKey(item))), shown = filterNumericSources(widget, own, filters), csv = widgetCsv({ ...widget, time_range: shown.range }, shown.sources); if (csv) downloadCsv(name, csv); };
     return <div className={cn("absolute bottom-1 z-30 flex rounded-md border bg-popover p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover/tile:opacity-100 motion-reduce:transition-none", actionsOnLeft.has(widget.type) ? "left-1" : "right-1")}>
       {exportable && <TileAction label={`Export ${name} as CSV`} hint="Export CSV" icon={<Download className="size-3.5"/>} onClick={download}/>}
       <TileAction label={`Expand ${name}`} hint="Expand" icon={<Maximize2 className="size-3.5"/>} onClick={onExpand}/>
     </div>;
 }
+/** Says so when no active filter reaches a widget, instead of leaving it looking filtered. */
+function UnfilteredNote({ jobID, attemptID, widget, numericSources, filters }: { jobID: string; attemptID: string; widget: DashboardWidget; numericSources: NumericWidgetSource[]; filters: DashboardFilter[] }) {
+    const table = widget.sources.find(item => item.kind === "table");
+    if (table) return <UnfilteredTableNote jobID={jobID} attemptID={attemptID} name={table.name} widget={widget} filters={filters}/>;
+    return widgetIsFiltered(widget, numericSources, undefined, filters) ? null : <UnfilteredMark/>;
+}
+function UnfilteredTableNote({ jobID, attemptID, name, widget, filters }: { jobID: string; attemptID: string; name: string; widget: DashboardWidget; filters: DashboardFilter[] }) {
+    return widgetIsFiltered(widget, [], loadedTableColumns(useQueryClient(), jobID, attemptID, name), filters) ? null : <UnfilteredMark/>;
+}
+function UnfilteredMark() {
+    return <span role="note" data-unfiltered title="The active filters do not apply to this widget." className="absolute right-1 top-1 z-30 grid size-5 place-items-center rounded bg-card/90 text-muted-foreground"><FunnelX className="size-3.5" aria-hidden/><span className="sr-only">The active filters do not apply to this widget.</span></span>;
+}
 function DashboardWidgetView(props: ComponentProps<typeof LoadedDashboardWidget>) {
     const dashboardAppearance = useContext(DashboardAppearanceContext), appearance = props.widget.appearance, surface = paletteByRef(dashboardAppearance?.palette)?.surface;
     const style = { "--widget-bg": appearance?.background_color ?? surface?.card, "--widget-border": appearance?.border_color ?? surface?.border, "--widget-text": appearance?.text_color ?? surface?.text, "--widget-accent": appearance?.accent_color ?? effectiveColors(dashboardAppearance, appearance)[0] } as CSSProperties;
-    return <div className="dashboard-widget-surface h-full min-h-0 min-w-0" data-widget-padding={appearance?.padding ?? "normal"} data-widget-border={appearance?.border_style ?? "subtle"} style={style}><Suspense fallback={<div role="status" aria-label="Loading widget" className="h-full min-h-16 rounded-md border bg-muted/30 motion-safe:animate-pulse"><span className="sr-only">Loading widget…</span></div>}><LoadedDashboardWidget {...props}/></Suspense></div>;
+    return <div className="dashboard-widget-surface h-full min-h-0 min-w-0" data-widget-padding={appearance?.padding ?? "normal"} data-widget-border={appearance?.border_style ?? "subtle"} style={style}><ErrorBoundary title="This widget could not be drawn" resetKey={props.widget} className="h-full overflow-hidden rounded-md border"><Suspense fallback={<ChartSkeleton label="Loading widget"/>}><LoadedDashboardWidget {...props}/></Suspense></ErrorBoundary></div>;
 }
 
 function LoadedDashboardWidget({ jobID, attemptID, widget, numericSources, sourceOptions, progress, matrices, distributions, markers, editing, onUpdate }: {
@@ -317,7 +350,7 @@ function LoadedDashboardWidget({ jobID, attemptID, widget, numericSources, sourc
     onUpdate: (widget: DashboardWidget) => void;
 }) {
     const dashboardAppearance = useContext(DashboardAppearanceContext);
-    const source = widget.sources[0];
+    const shared = useDashboardFilters(), source = widget.sources[0];
     const option = sourceOptions.find(item => source && item.kind === source.kind && item.name === source.name);
     const colors=effectiveColors(dashboardAppearance,widget.appearance),inheritedGradient=!widget.appearance?.gradient&&(widget.appearance?.palette||dashboardAppearance?.palette)&&supportsGradient(widget.type)?gradientFromColors(colors):undefined,effectiveAppearance=inheritedGradient?{schema_version:1 as const,...widget.appearance,gradient:inheritedGradient}:widget.appearance,resolvedWidget={...widget,appearance:{schema_version:1 as const,...effectiveAppearance,accent_color:effectiveAppearance?.accent_color??colors[0]}};
     if (option?.declared && option.observed === false)
@@ -327,6 +360,8 @@ function LoadedDashboardWidget({ jobID, attemptID, widget, numericSources, sourc
         const logAppearance={schema_version:1 as const,...effectiveAppearance,series:{...effectiveAppearance?.series,"log:stdout":{...effectiveAppearance?.series?.["log:stdout"],color:effectiveAppearance?.series?.["log:stdout"]?.color??colors[0]},"log:stderr":{...effectiveAppearance?.series?.["log:stderr"],color:effectiveAppearance?.series?.["log:stderr"]?.color??colors[1]}}};
         return <LiveLogs jobId={jobID} attemptId={attemptID} streams={streams.length ? streams : ["stdout"]} embedded appearance={logAppearance} actions={!editing && <ConfigureWidget widget={widget} sources={sourceOptions} onUpdate={onUpdate}/>}/>;
     }
+    if (widget.type === "slicer")
+        return <SlicerWidget jobID={jobID} attemptID={attemptID} widget={widget} numericSources={numericSources}/>;
     if (widget.type === "data_grid" && source?.kind === "table")
         return <DataGridWidget jobID={jobID} attemptID={attemptID} widget={widget} onUpdate={onUpdate}/>;
     if ((widget.type === "roc_curve" || widget.type === "precision_recall_curve" || widget.type === "calibration_curve") && source?.kind === "table")
@@ -360,37 +395,45 @@ function LoadedDashboardWidget({ jobID, attemptID, widget, numericSources, sourc
         if (items.length)
             return <DistributionWidget type={widget.type} title={widget.title} items={items} appearance={effectiveAppearance} colors={colors}/>;
     }
-    const paletteActive=!!(widget.appearance?.accent_color||widget.appearance?.palette||dashboardAppearance?.palette),numeric = widget.sources.flatMap((reference, index) => { const item = numericSources.find(candidate => candidate.kind === reference.kind && candidate.name === reference.name); return item ? [{ ...item, id: sourceKey(item), role: reference.role, color: effectiveAppearance?.series?.[sourceKey(reference)]?.color ?? (paletteActive?colors[index % colors.length]:item.color??colors[index % colors.length]) }] : []; }), widgetMarkers = widget.sources.some(item => item.kind === "metric") ? markers : [];
-    const waiting = !!option?.declared && !hasWidgetData(widget, numeric, progress, matrices);
+    const paletteActive=!!(widget.appearance?.accent_color||widget.appearance?.palette||dashboardAppearance?.palette),selectedNumeric = widget.sources.flatMap((reference, index) => { const item = numericSources.find(candidate => candidate.kind === reference.kind && candidate.name === reference.name); return item ? [{ ...item, id: sourceKey(item), role: reference.role, color: effectiveAppearance?.series?.[sourceKey(reference)]?.color ?? (paletteActive?colors[index % colors.length]:item.color??colors[index % colors.length]) }] : []; }), widgetMarkers = widget.sources.some(item => item.kind === "metric") ? markers : [], { sources: numeric, range } = filterNumericSources(widget, selectedNumeric, shared?.filters ?? noFilters), interaction = shared && plotInteraction(widget.id, shared);
+    const waiting = !!option?.declared && !hasWidgetData(widget, selectedNumeric, progress, matrices);
     if (waiting)
         return <UnavailableWidget type={widget.type} title={widget.title} sourceKind={source?.kind} waiting phase={option?.phase}/>;
     if (numeric.length === 1 && (widget.type === "kpi" || widget.type === "gauge"))
         return <ScalarSummaryWidget widget={{...widget,appearance:effectiveAppearance}} source={numeric[0]}/>;
     if (numeric.length > 0 && widget.type === "anomaly_timeline")
-        return <AnomalyTimeline widget={widget} series={numeric} markers={widgetMarkers}/>;
+        return <AnomalyTimeline widget={{ ...widget, time_range: range }} series={numeric} markers={widgetMarkers} interaction={interaction}/>;
     if (numeric.length >= 3 && widget.type === "starplot")
-        return <StarPlot title={widget.title} series={numeric} range={widget.time_range} appearance={widget.appearance}/>;
+        return <StarPlot title={widget.title} series={numeric} range={range} appearance={widget.appearance}/>;
     if (numeric.length > 0 && (widget.type === "lineplot" || widget.type === "loss_curve" || widget.type === "learning_curve" || widget.type === "barplot" || widget.type === "area_chart" || widget.type === "stacked_bar")) {
         const semantic = widget.type === "loss_curve" || widget.type === "learning_curve", declaredAxis = semantic ? numeric.find(item => typeof item.metadata?.x_axis === "string")?.metadata?.x_axis : undefined, xAxis = declaredAxis === "time" ? "time" : semantic ? "step" : widget.x_axis, axisLabel = declaredAxis === "training_size" ? "Training size" : declaredAxis === "epoch" ? "Epoch" : declaredAxis === "step" ? "Step" : undefined, appearance = axisLabel ? { ...widget.appearance, schema_version: 1 as const, x_axis: { ...widget.appearance?.x_axis, label: axisLabel } } : widget.appearance;
-        return <ObservationPlot type={widget.type === "loss_curve" || widget.type === "learning_curve" ? "lineplot" : widget.type} title={widget.title} series={numeric} xAxis={xAxis} markers={widgetMarkers} range={widget.time_range} appearance={appearance}/>;
+        return <ObservationPlot type={widget.type === "loss_curve" || widget.type === "learning_curve" ? "lineplot" : widget.type} title={widget.title} series={numeric} xAxis={xAxis} markers={widgetMarkers} range={range} appearance={appearance} interaction={interaction}/>;
     }
     if (numeric.length >= 2 && widget.type === "scatterplot") {
         const x = numeric.find(item => item.role === "x") ?? numeric[0], y = numeric.find(item => item.role === "y") ?? numeric[1];
-        return <ObservationPlot type="scatterplot" title={widget.title} series={[x, y]} markers={widgetMarkers} range={widget.time_range} appearance={widget.appearance}/>;
+        return <ObservationPlot type="scatterplot" title={widget.title} series={[x, y]} markers={widgetMarkers} range={range} appearance={widget.appearance}/>;
     }
     return <UnavailableWidget type={widget.type} title={widget.title} sourceKind={source?.kind}/>;
 }
-function AnomalyTimeline({ widget, series, markers }: {
+function AnomalyTimeline({ widget, series, markers, interaction }: {
     widget: DashboardWidget;
     series: Array<NumericWidgetSource & {
         id: string;
     }>;
     markers: ChartMarker[];
+    interaction?: PlotInteraction;
 }) {
     const isThreshold = (item: NumericWidgetSource) => item.tags?.includes("metric:anomaly_threshold") || item.metadata?.anomaly_role === "threshold", isDetection = (item: NumericWidgetSource) => item.tags?.includes("metric:anomaly_detection") || item.metadata?.anomaly_role === "detection", scores = series.filter(item => !isThreshold(item) && !isDetection(item)), thresholds = series.filter(isThreshold), detections = series.filter(isDetection);
     const expanded = thresholds.map(item => { if (item.points.length !== 1 || scores.every(score => score.points.length === 0))
         return item; const scorePoints = scores.flatMap(score => score.points).sort((a, b) => a.timestamp - b.timestamp), first = scorePoints[0], last = scorePoints[scorePoints.length - 1], point = item.points[0]; return { ...item, points: [{ ...point, timestamp: first.timestamp, step: first.step }, { ...point, timestamp: last.timestamp, step: last.step }] }; }), detectionMarkers = detections.flatMap(item => item.points.filter(point => point.value !== 0).map((point, index) => ({ id: `anomaly:${item.id}:${point.timestamp}:${index}`, timestamp: point.timestamp, step: point.step, label: `Anomaly detected · ${item.title}` })));
-    return <ObservationPlot type="lineplot" title={widget.title} series={[...scores, ...expanded]} xAxis={widget.x_axis} markers={[...markers, ...detectionMarkers]} range={widget.time_range} appearance={widget.appearance}/>;
+    return <ObservationPlot type="lineplot" title={widget.title} series={[...scores, ...expanded]} xAxis={widget.x_axis} markers={[...markers, ...detectionMarkers]} range={widget.time_range} appearance={widget.appearance} interaction={interaction}/>;
+}
+function plotInteraction(widgetID: string, { filters, set, toggle }: DashboardFilterContext): PlotInteraction {
+    const own = filters.find(item => item.origin === widgetID && (item.scope === "step" || item.scope === "time")), series = filters.find(item => item.scope === "series");
+    return {
+        selectedSeries: series && new Set(series.values), onSeriesSelect: (id, additive) => toggle({ scope: "series", field: "", origin: widgetID }, id, additive),
+        window: own && { min: own.min, max: own.max }, onWindow: (axis, min, max) => set({ scope: axis, field: "", origin: widgetID, min, max }),
+    };
 }
 function ConfigureWidget({ widget, sources, onUpdate }: {
     widget: DashboardWidget;
@@ -405,7 +448,7 @@ function ConfigureWidget({ widget, sources, onUpdate }: {
     {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}<DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!!problem} onClick={() => { onUpdate(draft); setOpen(false); }}>Apply</Button></DialogFooter></DialogContent></Dialog>;
 }
 function EmptyDashboard({ editing }: { editing: boolean }) {
-    return <div className="grid h-full min-h-0 place-items-center rounded-md border border-dashed"><div className="max-w-sm px-6 text-center"><LayoutDashboard className="mx-auto mb-3 size-7 text-muted-foreground" aria-hidden/><h3 className="text-sm font-medium">No dashboard widgets</h3><p className="mt-1 text-sm text-muted-foreground">{editing ? "Choose a widget from the library, or drag one here." : "Edit the dashboard to add widgets."}</p></div></div>;
+    return <EmptyState icon={LayoutDashboard} title="No dashboard widgets" description={editing ? "Choose a widget from the library, or drag one here." : "Edit the dashboard to add widgets."} className="h-full min-h-0 rounded-md border border-dashed"/>;
 }
 function UnavailableWidget({ type, title, sourceKind, waiting = false, phase }: {
     type: DashboardWidgetType;

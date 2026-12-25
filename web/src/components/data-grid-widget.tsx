@@ -1,3 +1,4 @@
+import { TableSkeleton } from "@/components/skeletons";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
@@ -6,6 +7,7 @@ import { api } from "@/api";
 import { DataTable, dataTableState, type DataTableColumn, type DataTableState } from "./data-table";
 import type { DashboardWidget } from "@/lib/dashboard-widgets";
 import type { TableRow } from "@/types";
+import { useTableFilterQuery, withFilters } from "@/lib/use-dashboard-filters";
 
 type Props = { jobID: string; attemptID: string; widget: DashboardWidget; onUpdate: (widget: DashboardWidget) => void };
 export function DataGridWidget(props: Props) {
@@ -14,16 +16,16 @@ export function DataGridWidget(props: Props) {
 
 function Grid({ jobID, attemptID, widget, onUpdate }: Props) {
   const source = widget.sources[0], pageSize = widget.table_page_size ?? 50;
-  const [local, setLocal] = useState(dataTableState);
+  const [local, setLocal] = useState(dataTableState), filters = useTableFilterQuery(jobID, attemptID, widget.id, source?.name);
   useEffect(() => {
     setLocal(previous => previous.pagination.pageIndex === 0 ? previous : { ...previous, pagination: { ...previous.pagination, pageIndex: 0 } });
-  }, [pageSize, widget.table_sort_by, widget.table_sort_order]);
+  }, [pageSize, widget.table_sort_by, widget.table_sort_order, filters]);
   const state: DataTableState = {
     ...local,
     pagination: { pageIndex: local.pagination.pageIndex, pageSize },
     sorting: widget.table_sort_by ? [{ id: widget.table_sort_by, desc: widget.table_sort_order === "desc" }] : [],
   };
-  const query = dataGridQuery(state);
+  const query = withFilters(dataGridQuery(state), filters);
   const result = useQuery({ queryKey: ["job-table", jobID, attemptID, source?.name, query], queryFn: () => api.table(jobID, attemptID, source!.name, query), enabled: !!source, placeholderData: keepPreviousData });
   const available = result.data?.columns;
   const columns = useMemo<DataTableColumn<TableRow>[]>(() => (available ?? []).map(column => ({
@@ -50,7 +52,7 @@ function Grid({ jobID, attemptID, widget, onUpdate }: Props) {
     const last = Math.max(0, Math.ceil(result.data.total / pageSize) - 1);
     setLocal(previous => previous.pagination.pageIndex > last ? { ...previous, pagination: { ...previous.pagination, pageIndex: last } } : previous);
   }, [result.data, result.isPlaceholderData, pageSize]);
-  if (result.isLoading) return <div role="status" aria-label="Loading table" className="h-full animate-pulse rounded-md border bg-muted/20"/>;
+  if (result.isLoading) return <TableSkeleton className="h-full"/>;
   if (result.isError || !result.data) return <div role="alert" className="grid h-full place-items-center rounded-md border text-xs text-destructive">Table data could not be loaded.</div>;
   return <DataTable mode="server" label={result.data.name + " data grid"} data={result.data.items} columns={columns} getRowId={row => String(row.cursor)}
     rowCount={result.data.total} state={state} onStateChange={change} loading={result.isFetching}

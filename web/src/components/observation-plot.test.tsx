@@ -67,6 +67,17 @@ describe("ObservationPlot",()=>{
     expect(plot.getAttribute("data-domain")).toBe(initial);
     expect(screen.getByRole("button",{name:"Training legend"}).getAttribute("aria-expanded")).toBe("false");
   });
+  it("lets checkpoint markers be focused and describes them",async()=>{
+    const user=userEvent.setup();
+    render(<ObservationPlot type="lineplot" title="Training" series={[loss]} markers={[{id:"checkpoint-1",timestamp:1_500,label:"best model",step:7,href:"/checkpoint.zip"}]}/>);
+    expect(screen.getByRole("group",{name:/Training lineplot with 2 points/})).toBeTruthy();
+    const marker=screen.getByRole("button",{name:"Checkpoint best model"});
+    while(document.activeElement!==marker){await user.tab();expect(document.activeElement).not.toBe(document.body)}
+    expect(screen.getByText("Checkpoint · best model")).toBeTruthy();
+    expect(screen.getByText(/step 7/)).toBeTruthy();
+    await user.tab();
+    expect(screen.queryByText("Checkpoint · best model")).toBeNull();
+  });
   it("renders materialized presentation settings without chart-library props",()=>{
     const {container}=render(<ObservationPlot type="lineplot" title="Styled" series={[loss]} xAxis="step" appearance={{schema_version:1,color_scheme:"warm",legend:"hidden",line_style:"dashed",show_points:true}}/>);
     expect(screen.queryByRole("button",{name:"Styled legend"})).toBeNull();

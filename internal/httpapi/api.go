@@ -146,6 +146,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/jobs/{id}/matrices", a.withSession(false, false, a.jobMatrices))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/distributions", a.withSession(false, false, a.jobDistributions))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/tables", a.withSession(false, false, a.jobTable))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/tables/values", a.withSession(false, false, a.jobTableValues))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/observations/stream", a.withSession(false, false, a.jobObservationsStream))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/attempts/{attempt}/checkpoints/{sync}/archive.zip", a.withSession(false, false, a.checkpointArchive))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/resources", a.withSession(false, false, a.jobResources))

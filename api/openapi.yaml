@@ -565,8 +565,25 @@ paths:
         - {name: absolute, in: query, description: Sort a numeric column by absolute magnitude., schema: {type: boolean, default: false}}
         - {name: sample, in: query, description: Select a deterministic bounded sample when no explicit sort is supplied., schema: {type: boolean, default: false}}
         - {name: filter, in: query, description: Repeatable exact-match column=value filter., schema: {type: array, items: {type: string}}}
+        - {name: any, in: query, description: 'Repeatable shared filter written column=value. Values of the same column are alternatives and different columns are combined with AND. Columns the table does not have are ignored.', schema: {type: array, items: {type: string}}}
+        - {name: range, in: query, description: 'Repeatable inclusive numeric range written column=min,max. Either bound may be empty. Columns the table does not have are ignored. At most 200 any and range conditions in total.', schema: {type: array, items: {type: string}}}
       responses:
         '200': {description: Bounded table page, content: {application/json: {schema: {$ref: '#/components/schemas/TablePage'}}}}
+        '422': {$ref: '#/components/responses/Problem'}
+  /jobs/{jobId}/tables/values:
+    get:
+      operationId: listJobTableValues
+      description: List the most frequent values of one table column, or its range when the column is numeric.
+      parameters:
+        - {$ref: '#/components/parameters/JobID'}
+        - {$ref: '#/components/parameters/AttemptIDQuery'}
+        - {name: name, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+        - {name: column, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+        - {name: any, in: query, description: 'Repeatable shared filter written column=value. Values of the same column are alternatives and different columns are combined with AND. Columns the table does not have are ignored.', schema: {type: array, items: {type: string}}}
+        - {name: range, in: query, description: 'Repeatable inclusive numeric range written column=min,max. Either bound may be empty. Columns the table does not have are ignored. At most 200 any and range conditions in total.', schema: {type: array, items: {type: string}}}
+      responses:
+        '200': {description: Column values, content: {application/json: {schema: {$ref: '#/components/schemas/TableValues'}}}}
         '422': {$ref: '#/components/responses/Problem'}
   /jobs/{jobId}/observations/stream:
     get:
@@ -1674,7 +1691,7 @@ components:
       required: [id, type, size, position, sources]
       properties:
         id: {type: string, minLength: 1, maxLength: 128}
-        type: {type: string, enum: [lineplot, loss_curve, learning_curve, anomaly_timeline, feature_importance, shap_summary, partial_dependence, embedding_scatter, cluster_scatter, barplot, area_chart, stacked_bar, scatterplot, starplot, histogram, boxplot, violin, confusion_matrix, heatmap, correlation_heatmap, progress, logs, kpi, gauge, data_grid, roc_curve, precision_recall_curve, calibration_curve, prediction_vs_actual, residual_plot, bubble_chart, parallel_coordinates, pie_chart, donut_chart, treemap, waterfall]}
+        type: {type: string, enum: [lineplot, loss_curve, learning_curve, anomaly_timeline, feature_importance, shap_summary, partial_dependence, embedding_scatter, cluster_scatter, barplot, area_chart, stacked_bar, scatterplot, starplot, histogram, boxplot, violin, confusion_matrix, heatmap, correlation_heatmap, progress, logs, kpi, gauge, data_grid, roc_curve, precision_recall_curve, calibration_curve, prediction_vs_actual, residual_plot, bubble_chart, parallel_coordinates, pie_chart, donut_chart, treemap, waterfall, slicer]}
         title: {type: string, maxLength: 120, description: Optional compact overlay title. An omitted or empty title reserves no plot space.}
         size:
           type: object
@@ -1714,6 +1731,7 @@ components:
         feature_importance_absolute: {type: boolean}
         shap_mode: {type: string, enum: [beeswarm, bar]}
         projection_color_by: {type: string, enum: [label, cluster, color]}
+        slicer_dimension: {type: string, enum: [series, step, time], description: What a slicer over metrics or resources filters by. A slicer over a table filters by its only table_columns entry.}
         appearance: {$ref: '#/components/schemas/DashboardWidgetAppearance'}
     DashboardTemplateCardinality:
       type: object
@@ -2421,6 +2439,24 @@ components:
         items: {type: array, maxItems: 500, items: {$ref: '#/components/schemas/TableRow'}}
         total: {type: integer, format: int64, minimum: 0}
         next_cursor: {type: integer, format: int64, minimum: 0}
+        filtered_by: {type: array, description: Columns of this table that the any and range conditions were applied to., items: {type: string}}
+    TableValues:
+      type: object
+      additionalProperties: false
+      required: [attempt_id, name, column, type, items, total]
+      properties:
+        attempt_id: {type: string, format: uuid}
+        name: {type: string}
+        column: {type: string}
+        type: {type: string}
+        items:
+          type: array
+          description: Most frequent values. Empty for numeric columns.
+          maxItems: 500
+          items: {type: object, additionalProperties: false, required: [value, count], properties: {value: {type: string}, count: {type: integer, format: int64, minimum: 1}}}
+        total: {type: integer, format: int64, minimum: 0, description: Number of distinct values.}
+        min: {type: number, description: Smallest value of a numeric column.}
+        max: {type: number, description: Largest value of a numeric column.}
     ProgressState:
       type: object
       required: [attempt_id, milestones, reached]

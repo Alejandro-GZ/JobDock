@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { compatibleSourceKinds, type DashboardSourceKind, type DashboardWidget, type DashboardWidgetType } from "@/lib/dashboard-widgets";
+import { slicerColumn, useTableColumns } from "@/components/slicer-widget";
+import { DashboardFilters } from "@/lib/use-dashboard-filters";
 import type { SeriesPoint } from "@/lib/series";
 
 export type NumericWidgetSource = {
@@ -65,11 +67,25 @@ export function WidgetDataEditor({ draft, sources, onChange }: { draft: Dashboar
         onChange(current => ({ ...current, sources: [...current.sources.filter(source => source.role !== role), { kind: item.kind, name: item.name, role }] })); }, x = draft.sources.find(item => item.role === "x"), y = draft.sources.find(item => item.role === "y");
     return <div className="@container space-y-4">
     {draft.type === "logs" ? <fieldset className="space-y-2"><legend className="text-sm font-medium">Streams</legend>{(["stdout", "stderr"] as const).map(stream => <label key={stream} className="flex items-center gap-2 rounded-md border p-3 text-sm"><input type="checkbox" checked={draft.sources.some(item => item.kind === "log" && item.name === stream)} onChange={event => { const checked = event.target.checked; onChange(current => ({ ...current, sources: checked ? [...current.sources.filter(item => item.kind !== "log" || item.name !== stream), { kind: "log", name: stream }] : current.sources.filter(item => item.kind !== "log" || item.name !== stream) })); }}/>{stream}</label>)}</fieldset>
+            : draft.type === "slicer" ? <SlicerConfiguration draft={draft} sources={compatibleSources} onChange={onChange}/>
             : draft.type === "kpi" || draft.type === "gauge" ? <ScalarConfiguration draft={draft} sources={numericSources} onChange={onChange}/>
                 : draft.type === "scatterplot" ? <div className="grid gap-4 @md:grid-cols-2"><SourceSelect label="X series" value={x ? sourceKey(x) : ""} sources={numericSources} onChange={value => setScatter("x", value)}/><SourceSelect label="Y series" value={y ? sourceKey(y) : ""} sources={numericSources} onChange={value => setScatter("y", value)}/></div>
                     : isMulti ? <MultiSourceEditor draft={draft} sources={compatibleSources} minimum={minimum} maximum={draft.type === "starplot" ? 16 : draft.type === "roc_curve" || draft.type === "precision_recall_curve" || draft.type === "calibration_curve" ? 8 : 64} onChange={onChange}/>
                         : <SourceSelect label="Source" value={draft.sources[0] ? sourceKey(draft.sources[0]) : ""} sources={compatibleSources} onChange={setSingle}/>}
     {temporalWidget(draft.type) && <div className="grid grid-cols-2 gap-3"><div><label className="mb-1.5 block text-sm font-medium">Horizontal axis</label><Select value={draft.x_axis ?? "time"} onValueChange={value => onChange(current => ({ ...current, x_axis: value as "time" | "step" }))}><SelectTrigger aria-label="Horizontal axis"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="time">Captured time</SelectItem><SelectItem value="step" disabled={!stepCompatible}>Step</SelectItem></SelectContent></Select></div><TimeRangeConfiguration draft={draft} onChange={onChange}/></div>}
+    </div>;
+}
+
+/** One table column, or any number of numeric series, never both. */
+function SlicerConfiguration({ draft, sources, onChange }: { draft: DashboardWidget; sources: WidgetSourceOption[]; onChange: Change }) {
+    const tables = sources.filter(item => item.kind === "table"), numeric = sources.filter(item => item.kind !== "table"), table = draft.sources.find(item => item.kind === "table"), series = "series:";
+    const context = useContext(DashboardFilters), columns = useTableColumns(context?.jobID ?? "", context?.attemptID ?? "", context ? table?.name : undefined);
+    const choose = (value: string) => { const item = tables.find(candidate => sourceKey(candidate) === value); onChange(current => ({ ...current, table_columns: undefined, ...(item ? { sources: [{ kind: item.kind, name: item.name }], slicer_dimension: undefined } : { sources: numeric.map(({ kind, name }) => ({ kind, name })).slice(0, 64), slicer_dimension: "series" }) })); };
+    return <div className="space-y-4">
+      <div><label className="mb-1.5 block text-sm font-medium">Filter by</label><Select value={table ? sourceKey(table) : draft.sources.length ? series : ""} onValueChange={choose}><SelectTrigger aria-label="Filter by"><SelectValue placeholder="Select a source"/></SelectTrigger><SelectContent>{tables.map(source => <SelectItem key={sourceKey(source)} value={sourceKey(source)}>{sourceOptionLabel(source)}</SelectItem>)}{!!numeric.length && <SelectItem value={series}>Metrics and resources</SelectItem>}</SelectContent></Select></div>
+      {table ? !!columns?.length && <div><label className="mb-1.5 block text-sm font-medium">Column</label><Select value={slicerColumn(draft, columns)?.name} onValueChange={value => onChange(current => ({ ...current, table_columns: [value] }))}><SelectTrigger aria-label="Column"><SelectValue/></SelectTrigger><SelectContent>{columns.map(column => <SelectItem key={column.name} value={column.name}>{column.name}</SelectItem>)}</SelectContent></Select></div>
+        : draft.sources.length > 0 && <><div><label className="mb-1.5 block text-sm font-medium">Values</label><Select value={draft.slicer_dimension ?? "series"} onValueChange={value => onChange(current => ({ ...current, slicer_dimension: value as DashboardWidget["slicer_dimension"] }))}><SelectTrigger aria-label="Values"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="series">Series names</SelectItem><SelectItem value="step">Step range</SelectItem><SelectItem value="time">Time range</SelectItem></SelectContent></Select></div>
+          <MultiSourceEditor draft={draft} sources={numeric} minimum={1} maximum={64} onChange={onChange}/></>}
     </div>;
 }
 

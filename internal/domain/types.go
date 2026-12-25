@@ -529,6 +529,25 @@ type TablePage struct {
 	Items     []TableRow     `json:"items"`
 	Total     int64          `json:"total"`
 	Next      *int64         `json:"next_cursor,omitempty"`
+	// FilteredBy names the shared filter columns this table has.
+	FilteredBy []string `json:"filtered_by,omitempty"`
+}
+
+type TableValue struct {
+	Value string `json:"value"`
+	Count int64  `json:"count"`
+}
+
+// TableValues describes one column: its values, or its range when numeric.
+type TableValues struct {
+	AttemptID string       `json:"attempt_id"`
+	Name      string       `json:"name"`
+	Column    string       `json:"column"`
+	Type      string       `json:"type"`
+	Items     []TableValue `json:"items"`
+	Total     int64        `json:"total"`
+	Min       *float64     `json:"min,omitempty"`
+	Max       *float64     `json:"max,omitempty"`
 }
 
 type ProgressState struct {

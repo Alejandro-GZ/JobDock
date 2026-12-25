@@ -17,6 +17,7 @@ function dummyGraphic(type: DashboardWidgetType) {
   if (type === "data_grid") return <DataGridDummy />;
   if (type === "pie_chart" || type === "donut_chart") return <CompositionDummy donut={type === "donut_chart"} />;
   if (type === "treemap") return <TreemapDummy />;
+  if (type === "slicer") return <SlicerDummy />;
   if (type === "waterfall") return <WaterfallDummy />;
   if (type === "feature_importance") return <FeatureImportanceDummy />;
   if (type === "shap_summary") return <ShapDummy />;
@@ -24,6 +25,10 @@ function dummyGraphic(type: DashboardWidgetType) {
   if (scatterTypes.has(type)) return <ScatterDummy />;
   if (curveTypes.has(type)) return <CurveDummy calibration={type === "calibration_curve"} />;
   return <CurveDummy />;
+}
+
+function SlicerDummy() {
+  return <svg viewBox="0 0 320 180" className="block size-full" aria-hidden="true">{[118, 84, 150, 66].map((width, index) => <g key={index}><rect x="40" y={26 + index * 34} width="14" height="14" rx="3" className={index % 2 ? "fill-none stroke-muted-foreground" : "fill-primary"} /><rect x="66" y={28 + index * 34} width={width} height="10" rx="3" className="fill-muted-foreground/40" /></g>)}</svg>;
 }
 
 function PlotFrame({ children }: { children: ReactNode }) {

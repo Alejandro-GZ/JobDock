@@ -52,4 +52,5 @@ export type DistributionSummary={count:number;min:number;q1:number;median:number
 export type DistributionObservation={id:number;name:string;group:string;unit?:string;step?:number;timestamp?:string;samples:number[];bins:DistributionBin[];density:Array<{x:number;density:number}>;summary:DistributionSummary;scores?:Record<string,number>;tags?:string[];metadata?:ObservationMetadata};
 export type TableColumn={name:string;type:"string"|"number"|"integer"|"boolean"|"datetime";unit?:string;nullable?:boolean};
 export type TableRow={cursor:number;step?:number;timestamp:string;values:Record<string,unknown>};
-export type TablePage={attempt_id:string;name:string;subtype:string;columns:TableColumn[];tags?:string[];metadata?:ObservationMetadata;items:TableRow[];total:number;next_cursor?:number};
+export type TablePage={attempt_id:string;name:string;subtype:string;columns:TableColumn[];tags?:string[];metadata?:ObservationMetadata;items:TableRow[];total:number;next_cursor?:number;filtered_by?:string[]};
+export type TableValues={attempt_id:string;name:string;column:string;type:string;items:Array<{value:string;count:number}>;total:number;min?:number;max?:number};

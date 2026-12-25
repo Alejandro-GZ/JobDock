@@ -544,6 +544,8 @@ func compatibleDashboardSourceKinds(widgetType string) map[string]bool {
 		return map[string]bool{"matrix": true}
 	case "data_grid", "roc_curve", "precision_recall_curve", "calibration_curve", "prediction_vs_actual", "residual_plot", "feature_importance", "shap_summary", "partial_dependence", "embedding_scatter", "cluster_scatter", "bubble_chart", "parallel_coordinates", "pie_chart", "donut_chart", "treemap", "waterfall":
 		return map[string]bool{"table": true}
+	case "slicer":
+		return map[string]bool{"metric": true, "resource": true, "table": true}
 	case "progress":
 		return map[string]bool{"progress": true}
 	case "logs":

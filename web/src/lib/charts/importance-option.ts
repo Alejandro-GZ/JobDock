@@ -2,7 +2,7 @@ import type { EChartsOption } from "echarts";
 import type { importanceChart } from "./adapters";
 
 const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-export function importanceOption(model: ReturnType<typeof importanceChart>, width: number): EChartsOption {
+export function importanceOption(model: ReturnType<typeof importanceChart>, width: number, selected?: ReadonlySet<string>): EChartsOption {
   const items = model.series[0].points;
   const labelWidth = Math.max(70, Math.min(220, width * 0.28));
   return {
@@ -15,7 +15,7 @@ export function importanceOption(model: ReturnType<typeof importanceChart>, widt
       return item ? `<div style="max-width:240px;white-space:normal;overflow-wrap:anywhere">${escape(item.feature)}<br/>${escape(model.tooltip.format(item))}${item.method ? `<br/>${escape(item.method)}` : ""}</div>` : "";
     } },
     series: [{ type: "bar", name: "Importance", barMaxWidth: 24,
-      data: items.map(item => ({ value: item.value, itemStyle: { color: model.colors[(item.value < 0 ? 2 : 0) % model.colors.length] }, label: { position: item.value < 0 ? "left" : "right" } })),
+      data: items.map(item => ({ value: item.value, itemStyle: { color: model.colors[(item.value < 0 ? 2 : 0) % model.colors.length], opacity: selected?.size && !selected.has(item.feature) ? .25 : 1 }, label: { position: item.value < 0 ? "left" : "right" } })),
       label: { show: true, formatter: params => model.axes.x.format(items[params.dataIndex].value), fontSize: 10 },
       emphasis: { focus: "self" },
     }],

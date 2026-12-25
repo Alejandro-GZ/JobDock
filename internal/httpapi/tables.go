@@ -410,7 +410,11 @@ func (a *API) jobTable(w http.ResponseWriter, r *http.Request) {
 		}
 		sample = parsed
 	}
-	page, err := a.store.Table(r.Context(), job.ID, attempt, name, store.TableQuery{After: after, Offset: offset, Limit: limit, SortBy: r.URL.Query().Get("sort"), Order: order, Filters: filters, AbsoluteSort: absolute, Sample: sample})
+	selection, ok := tableSelection(w, r)
+	if !ok {
+		return
+	}
+	page, err := a.store.Table(r.Context(), job.ID, attempt, name, store.TableQuery{After: after, Offset: offset, Limit: limit, SortBy: r.URL.Query().Get("sort"), Order: order, Filters: filters, AbsoluteSort: absolute, Sample: sample, Selection: selection})
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown table") {
 			writeProblem(w, 422, "invalid_table_query", err.Error())
@@ -420,4 +424,91 @@ func (a *API) jobTable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, page)
+}
+
+const maxTableSelection = 200
+
+// tableSelection reads the shared dashboard filter: repeated any=column=value
+// and range=column=min,max, where either bound may be empty.
+func tableSelection(w http.ResponseWriter, r *http.Request) (store.TableSelection, bool) {
+	selection := store.TableSelection{Values: map[string][]string{}, Ranges: map[string]store.NumericRange{}}
+	reject := func() (store.TableSelection, bool) {
+		writeProblem(w, 422, "invalid_table_selection", "any must use column=value and range must use column=min,max, with at most 200 conditions")
+		return store.TableSelection{}, false
+	}
+	query := r.URL.Query()
+	if len(query["any"])+len(query["range"]) > maxTableSelection {
+		return reject()
+	}
+	for _, raw := range query["any"] {
+		column, value, found := strings.Cut(raw, "=")
+		if !found || !tableIdentifierPattern.MatchString(column) || len(value) > maxTableCellBytes {
+			return reject()
+		}
+		selection.Values[column] = append(selection.Values[column], value)
+	}
+	for _, raw := range query["range"] {
+		column, value, found := strings.Cut(raw, "=")
+		low, high, separated := strings.Cut(value, ",")
+		if !found || !separated || low == "" && high == "" || !tableIdentifierPattern.MatchString(column) {
+			return reject()
+		}
+		minimum, minimumErr := tableBound(low)
+		maximum, maximumErr := tableBound(high)
+		if minimumErr != nil || maximumErr != nil {
+			return reject()
+		}
+		selection.Ranges[column] = store.NumericRange{Min: minimum, Max: maximum}
+	}
+	return selection, true
+}
+
+func tableBound(text string) (*float64, error) {
+	if text == "" {
+		return nil, nil
+	}
+	number, err := strconv.ParseFloat(text, 64)
+	if err == nil && (math.IsNaN(number) || math.IsInf(number, 0)) {
+		err = strconv.ErrRange
+	}
+	return &number, err
+}
+
+func (a *API) jobTableValues(w http.ResponseWriter, r *http.Request) {
+	job, ok := a.authorizeJob(w, r)
+	if !ok {
+		return
+	}
+	attempt, ok := a.observationAttempt(w, r, job)
+	if !ok {
+		return
+	}
+	name, column := strings.TrimSpace(r.URL.Query().Get("name")), r.URL.Query().Get("column")
+	if !tableIdentifierPattern.MatchString(name) || !tableIdentifierPattern.MatchString(column) {
+		writeProblem(w, 422, "invalid_table_values", "name and column are required")
+		return
+	}
+	limit := 100
+	if value := r.URL.Query().Get("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 1 || parsed > 500 {
+			writeProblem(w, 422, "invalid_table_limit", "limit must be between 1 and 500")
+			return
+		}
+		limit = parsed
+	}
+	selection, ok := tableSelection(w, r)
+	if !ok {
+		return
+	}
+	values, err := a.store.TableValues(r.Context(), job.ID, attempt, name, column, limit, selection)
+	if err != nil {
+		if strings.Contains(err.Error(), "unknown table") {
+			writeProblem(w, 422, "invalid_table_query", err.Error())
+		} else {
+			writeStoreError(w, err)
+		}
+		return
+	}
+	writeJSON(w, 200, values)
 }
