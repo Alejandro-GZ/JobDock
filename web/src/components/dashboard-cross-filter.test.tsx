@@ -98,12 +98,26 @@ describe("dashboard cross-filtering", () => {
     await user.type(tile("steps").getByLabelText("To"), "20{Enter}");
     expect(tile("training").getByRole("img", { name: /4 points/ })).toBeTruthy();
     expect(tile("progress").getByRole("img", { name: /2 points/ })).toBeTruthy();
-    expect(tile("latest").getByText("The active filters do not apply to this widget.")).toBeTruthy();
+    // A figure follows the steps too: its last value is now the one of step 20.
+    expect(tile("latest").getByRole("region", { name: "latest: 2" })).toBeTruthy();
     expect(screen.getAllByRole("status").some(item => item.textContent === "2 active filters: Series accuracy; Step 10 – 20")).toBe(true);
     await user.clear(tile("steps").getByLabelText("To"));
     await user.type(tile("steps").getByLabelText("To"), "5{Enter}");
     expect(tile("steps").getByRole("alert").textContent).toContain("must not be greater");
     expect(tile("progress").getByRole("img", { name: /2 points/ })).toBeTruthy();
+  });
+
+  it("filters from a cell of the data grid", async () => {
+    const user = userEvent.setup();
+    show();
+    await records(4);
+    await user.click(tile("records").getAllByRole("button", { name: "dog" })[0]);
+    await waitFor(() => expect(tile("composition").getByRole("img", { name: /^Pie chart/ }).querySelectorAll("path")).toHaveLength(1));
+    // The grid it came from keeps its rows and marks the value.
+    await records(4);
+    expect(tile("records").getByRole("button", { name: "dog", pressed: true })).toBeTruthy();
+    await user.click(tile("records").getByRole("button", { name: "dog" }));
+    expect(screen.queryByRole("group", { name: "Active filters" })).toBeNull();
   });
 
   it("drops the selection when the attempt changes and ignores it while editing", async () => {

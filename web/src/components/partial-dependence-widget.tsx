@@ -3,14 +3,14 @@ import {useEffect,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {api} from "@/api";
 import type {DashboardWidget} from "@/lib/dashboard-widgets";
-import {sameTable,useTableFilterQuery,withFilters} from "@/lib/use-dashboard-filters";
+import {chartRows,sameTable,useTableFilterQuery,withFilters} from "@/lib/use-dashboard-filters";
 import { linearTicks } from "@/lib/chart-geometry";
 import { formatNumber } from "@/lib/format-number";
 
 type Point={x:number;y:number;lower?:number;upper?:number};
 
 export function PartialDependenceWidget({jobID,attemptID,widget}:{jobID:string;attemptID:string;widget:DashboardWidget}){
-  const source=widget.sources.find(item=>item.kind==="table"),filters=useTableFilterQuery(jobID,attemptID,widget.id,source?.name),key=["job-table",jobID,attemptID,source?.name,"partial-dependence",filters],query=useQuery({queryKey:key,queryFn:()=>api.table(jobID,attemptID,source!.name,withFilters("limit=500&sort=feature_value&order=asc",filters)),enabled:!!source,staleTime:10_000,placeholderData:sameTable(key)}),table=query.data,host=useRef<HTMLDivElement>(null),[size,setSize]=useState({width:640,height:320});
+  const source=widget.sources.find(item=>item.kind==="table"),filters=useTableFilterQuery(jobID,attemptID,widget.id,source?.name),key=["job-table",jobID,attemptID,source?.name,"partial-dependence",filters],query=useQuery({queryKey:key,queryFn:()=>api.table(jobID,attemptID,source!.name,withFilters(chartRows+"&sort=feature_value&order=asc",filters)),enabled:!!source,staleTime:10_000,placeholderData:sameTable(key)}),table=query.data,host=useRef<HTMLDivElement>(null),[size,setSize]=useState({width:640,height:320});
   useEffect(()=>{const element=host.current;if(!element||typeof ResizeObserver==="undefined")return;const resize=()=>{const bounds=element.getBoundingClientRect();setSize({width:Math.max(120,Math.round(bounds.width)),height:Math.max(80,Math.round(bounds.height))})};resize();const observer=new ResizeObserver(resize);observer.observe(element);return()=>observer.disconnect()},[]);
   if(query.isLoading)return <ChartSkeleton/>;
   const points:Point[]=table?.items.flatMap(item=>typeof item.values.feature_value==="number"&&typeof item.values.partial_dependence==="number"?[{x:item.values.feature_value,y:item.values.partial_dependence,lower:typeof item.values.lower==="number"?item.values.lower:undefined,upper:typeof item.values.upper==="number"?item.values.upper:undefined}]:[])??[];

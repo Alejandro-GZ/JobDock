@@ -4,10 +4,12 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { functionalUpdate, type OnChangeFn } from "@tanstack/react-table";
 import { DataGridToolbar } from "./data-grid-toolbar";
 import { api } from "@/api";
+import { cn } from "@/lib/utils";
 import { DataTable, dataTableState, type DataTableColumn, type DataTableState } from "./data-table";
 import type { DashboardWidget } from "@/lib/dashboard-widgets";
 import type { TableRow } from "@/types";
-import { useTableFilterQuery, withFilters } from "@/lib/use-dashboard-filters";
+import { filterID } from "@/lib/dashboard-filters";
+import { useDashboardFilters, useTableFilterQuery, withFilters } from "@/lib/use-dashboard-filters";
 
 type Props = { jobID: string; attemptID: string; widget: DashboardWidget; onUpdate: (widget: DashboardWidget) => void };
 export function DataGridWidget(props: Props) {
@@ -27,12 +29,18 @@ function Grid({ jobID, attemptID, widget, onUpdate }: Props) {
   };
   const query = withFilters(dataGridQuery(state), filters);
   const result = useQuery({ queryKey: ["job-table", jobID, attemptID, source?.name, query], queryFn: () => api.table(jobID, attemptID, source!.name, query), enabled: !!source, placeholderData: keepPreviousData });
-  const available = result.data?.columns;
+  const available = result.data?.columns, shared = useDashboardFilters();
   const columns = useMemo<DataTableColumn<TableRow>[]>(() => (available ?? []).map(column => ({
     id: column.name, accessorFn: row => row.values[column.name], sortDescFirst: false,
     header: () => <>{column.name}{column.unit && <span className="font-normal text-muted-foreground"> ({column.unit})</span>}</>,
-    cell: ({ getValue }) => { const text = formatCell(getValue()); return <span title={text}>{text}</span>; },
-  })), [available]);
+    cell: ({ getValue }) => {
+      const value = getValue(), text = formatCell(value);
+      if (!shared || value == null || column.type !== "string" && column.type !== "boolean") return <span title={text}>{text}</span>;
+      const target = { scope: "column" as const, field: column.name, origin: widget.id }, chosen = shared.filters.some(filter => filterID(filter) === filterID(target) && filter.values?.includes(text));
+      // Out of the tab order: a page has hundreds of cells, and a slicer does the same from the keyboard.
+      return <button type="button" tabIndex={-1} aria-pressed={chosen} title={`${text}\nFilter the dashboard by this ${column.name}`} className={cn("max-w-full truncate rounded-sm text-left hover:underline", chosen && "bg-primary/15 font-medium text-foreground")} onClick={event => shared.toggle(target, text, event.ctrlKey || event.metaKey || event.shiftKey)}>{text}</button>;
+    },
+  })), [available, shared, widget.id]);
   const selected = widget.table_columns?.filter(name => available?.some(column => column.name === name));
   state.columnVisibility = Object.fromEntries((available ?? []).map(column => [column.name, !selected?.length || selected.includes(column.name)]));
   const change: OnChangeFn<DataTableState> = updater => {
@@ -70,7 +78,7 @@ export function dataGridQuery(state: DataTableState) {
   const sort = state.sorting[0];
   const params = new URLSearchParams({ limit: String(state.pagination.pageSize), offset: String(state.pagination.pageIndex * state.pagination.pageSize), order: sort?.desc ? "desc" : "asc" });
   if (sort) params.set("sort", sort.id);
-  for (const filter of state.columnFilters) if (filter.value !== "" && filter.value != null) params.append("filter", filter.id + "=" + String(filter.value));
+  for (const filter of state.columnFilters) if (filter.value !== "" && filter.value != null) params.append("search", filter.id + "=" + String(filter.value));
   return params.toString();
 }
 export function formatCell(value: unknown) { if (value == null) return "—"; if (typeof value === "object") return JSON.stringify(value); return String(value); }

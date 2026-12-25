@@ -46,7 +46,7 @@ describe("tabular observability widgets",()=>{
     view(<EvaluationCurveWidget jobID="job" attemptID="attempt" widget={widget}/>);
     expect(await screen.findByRole("img", { name: "ROC curve" })).toBeTruthy();
     expect(vi.mocked(EChart).mock.lastCall?.[0].option).toMatchObject({ xAxis:{name:"False-positive rate"}, series:[{data:[[.2,.8]]},{markLine:{silent:true}}] });
-    expect(api.table).toHaveBeenCalledWith("job","attempt","roc","limit=500");
+    expect(api.table).toHaveBeenCalledWith("job","attempt","roc","limit=2000&sample=true");
   });
 
   it("renders bubble dimensions from one bounded table response",async()=>{

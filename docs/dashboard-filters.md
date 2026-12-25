@@ -16,7 +16,9 @@ The rules live in one place, `web/src/lib/dashboard-filters.ts`:
 3. The chart a filter comes from highlights the selection and keeps all its data,
    so another value can still be chosen.
 4. The time range preset applies first, then step and time filters.
-5. A widget without the filtered column, series or steps keeps showing everything
+5. Steps are one filter everywhere: a numeric table column named `step` follows the
+   step filter, and a slicer over that column sets it.
+6. A widget without the filtered column, series or steps keeps showing everything
    and says that the active filters do not apply to it.
 
 A click replaces the selection, and clicking the only selected value clears it.
@@ -27,10 +29,18 @@ row matches both, widgets are empty rather than falling back to unfiltered data.
 
 | Scope | Set from | Applies to |
 | --- | --- | --- |
-| Column value | Slicer over a table, pie, donut, treemap, grouped charts | Every widget whose table has a column with that name |
+| Column value | Slicer over a table, text or boolean cell of a data grid, pie, donut, treemap, grouped charts | Every widget whose table has a column with that name; matrices with a row or column of that label |
 | Column range | Slicer over a numeric column | The same widgets |
 | Series | Chart legend, slicer over metrics or resources | Line, bar, area and stacked charts containing the series |
-| Step or time | Dragging across a chart, "filter to the visible range", slicer | Charts drawn over steps or time |
+| Step or time | Dragging across a chart, "filter to the visible range", slicer | Charts drawn over steps or time, KPIs and gauges; steps also apply to tables with a `step` column |
+
+KPIs and gauges are recalculated from the samples left by a step or time filter.
+
+A matrix has labels but no column names, so values are compared with its labels:
+rows first, or columns when the filtered column is a prediction. Percentages of a
+confusion matrix still refer to whole rows. Values that are plain numbers only
+count when the column name says it holds classes, so `fold=1` does not select the
+class `1`.
 
 Columns match by exact name, across tables. A waterfall only selects, because
 removing steps would change what its total means. Projections highlight the
@@ -55,7 +65,9 @@ the same interactions offline, over the rows included in the report.
 `GET /jobs/{id}/tables` accepts the repeatable parameters `any=column=value` and
 `range=column=min,max`. Unlike `filter`, they ignore columns the table does not
 have, so a dashboard can send the same filters to every table. One request takes
-at most 200 conditions. `GET /jobs/{id}/tables/values` lists the most frequent
+at most 200 conditions. `search=column=text` finds text inside a column, ignoring
+case; it is what the search box of a data grid sends. Charts ask for up to 2,000
+rows with `sample=true`, which returns an even sample in row order. `GET /jobs/{id}/tables/values` lists the most frequent
 values of a column, or its minimum and maximum when it is numeric. Totals, sorting
 and pagination are computed by the server after filtering.
 

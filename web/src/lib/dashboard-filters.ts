@@ -1,5 +1,6 @@
 import type { DashboardWidget, DashboardWidgetType } from "./dashboard-widgets";
 import { chartRangePoints, type SeriesPoint } from "./series";
+import type { MatrixObservation } from "@/types";
 
 /**
  * The shared filter context of one dashboard view. The rules, in order:
@@ -7,7 +8,8 @@ import { chartRangePoints, type SeriesPoint } from "./series";
  * 2. Each column, the series, the steps and the time have at most one filter; the last interaction replaces it.
  * 3. The chart a filter comes from highlights the selection and is not narrowed by it.
  * 4. The time range preset applies first, then step and time filters.
- * 5. A widget without the filtered column, series or steps keeps showing all its data.
+ * 5. Steps are one filter everywhere: a table column named `step` follows the step filter and sets it.
+ * 6. A widget without the filtered column, series or steps keeps showing all its data.
  */
 export type DashboardFilterScope = "column" | "series" | "step" | "time";
 export type DashboardFilter = {
@@ -45,13 +47,19 @@ export function toggleFilterValue(filters: DashboardFilter[], target: FilterTarg
   return setFilter(filters, { ...target, values });
 }
 
+/** The column a filter applies to in tables; undefined when it does not reach them. */
+const tableField = (filter: FilterTarget) => filter.scope === "column" ? filter.field : filter.scope === "step" ? "step" : undefined;
+/** What choosing a range or values of this numeric column means for the whole dashboard. */
+export const columnTarget = (name: string, numeric: boolean): FilterTarget => numeric && name === "step" ? { scope: "step", field: "" } : { scope: "column", field: name };
+
 /** Query parameters for a table, leaving out what the widget itself selected and columns the table lacks. */
 export function tableFilterQuery(filters: DashboardFilter[], columns: readonly string[] | undefined, widgetID?: string, withoutField?: string) {
   const params = new URLSearchParams();
   for (const filter of filters) {
-    if (filter.scope !== "column" || filter.origin === widgetID || filter.field === withoutField || columns && !columns.includes(filter.field)) continue;
-    for (const value of filter.values ?? []) params.append("any", `${filter.field}=${value}`);
-    if (filter.min != null || filter.max != null) params.append("range", `${filter.field}=${filter.min ?? ""},${filter.max ?? ""}`);
+    const field = tableField(filter);
+    if (field == null || filter.origin === widgetID || field === withoutField || columns && !columns.includes(field)) continue;
+    for (const value of filter.values ?? []) params.append("any", `${field}=${value}`);
+    if (filter.min != null || filter.max != null) params.append("range", `${field}=${filter.min ?? ""},${filter.max ?? ""}`);
   }
   return params.toString();
 }
@@ -59,9 +67,11 @@ export function tableFilterQuery(filters: DashboardFilter[], columns: readonly s
 /** The same rules as the server, for rows that are already in the browser. */
 export function rowMatches(row: Row, filters: DashboardFilter[]) {
   return filters.every(filter => {
-    if (filter.scope !== "column" || !(filter.field in row.values)) return true;
-    const value = row.values[filter.field];
+    const field = tableField(filter);
+    if (field == null || !(field in row.values)) return true;
+    const value = row.values[field];
     if (value == null) return false;
+    if (filter.scope === "step" && typeof value !== "number") return true;
     if (filter.values?.length) return filter.values.includes(String(value));
     return typeof value === "number" && (filter.min == null || value >= filter.min) && (filter.max == null || value <= filter.max);
   });
@@ -83,9 +93,10 @@ export function parseTableFilters(params: URLSearchParams): DashboardFilter[] {
 
 /** Charts that can show fewer series without losing their meaning. */
 const seriesTypes = new Set<DashboardWidgetType>(["lineplot", "loss_curve", "learning_curve", "anomaly_timeline", "barplot", "area_chart", "stacked_bar"]);
-const windowTypes = new Set<DashboardWidgetType>([...seriesTypes, "scatterplot", "starplot"]);
+const windowTypes = new Set<DashboardWidgetType>([...seriesTypes, "scatterplot", "starplot", "kpi", "gauge"]);
+const matrixTypes = new Set<DashboardWidgetType>(["confusion_matrix", "heatmap", "correlation_heatmap"]);
 const tableTypes = new Set<DashboardWidgetType>(["data_grid", "roc_curve", "precision_recall_curve", "calibration_curve", "prediction_vs_actual", "residual_plot", "feature_importance", "shap_summary", "partial_dependence", "embedding_scatter", "cluster_scatter", "bubble_chart", "parallel_coordinates", "pie_chart", "donut_chart", "treemap"]);
-type NumericSource = { kind: string; name: string; points: SeriesPoint[] };
+type NumericSource = { kind: string; name: string; points: SeriesPoint[]; summary?: unknown };
 const seriesID = (source: { kind: string; name: string }) => `${source.kind}:${source.name}`;
 
 /** The numeric sources of a widget after the shared filters, and the range still to apply. */
@@ -101,7 +112,9 @@ export function filterNumericSources<T extends NumericSource>(widget: DashboardW
       // A constant anomaly threshold is reported once and holds for the whole chart.
       if (widget.type === "anomaly_timeline" && source.points.length === 1) return source;
       const stepped = source.points.some(point => point.step != null);
-      return { ...source, points: chartRangePoints(source.points, widget.time_range ?? "all").filter(point => windows.every(filter => {
+      if (!stepped && !windows.some(filter => filter.scope === "time")) return { ...source, points: chartRangePoints(source.points, widget.time_range ?? "all") };
+      // The stored summary covers the whole attempt; without it, figures come from the points left.
+      return { ...source, summary: undefined, points: chartRangePoints(source.points, widget.time_range ?? "all").filter(point => windows.every(filter => {
         if (filter.scope === "step" && !stepped) return true;
         const value = filter.scope === "step" ? point.step : point.timestamp;
         return value != null && (filter.min == null || value >= filter.min) && (filter.max == null || value <= filter.max);
@@ -110,11 +123,39 @@ export function filterNumericSources<T extends NumericSource>(widget: DashboardW
   };
 }
 
+const classField = /class|label|actual|predict|target|categor|feature|true/i, predictedField = /predict/i;
+/**
+ * The rows and columns of a matrix that a column filter selects. A matrix has no column names, only labels, so
+ * values are compared with them. Plain numbers could mean anything, and only count for a column of classes.
+ */
+export function matrixSelection(widget: Pick<DashboardWidget, "id">, matrix: MatrixObservation, filters: DashboardFilter[]) {
+  const labels = { rows: matrix.row_labels ?? matrix.labels ?? [], columns: matrix.column_labels ?? matrix.labels ?? [] }, result: { rows?: number[]; columns?: number[] } = {};
+  for (const filter of filters) {
+    if (filter.scope !== "column" || filter.origin === widget.id || !filter.values?.length) continue;
+    const values = filter.values.filter(value => classField.test(filter.field) || !Number.isFinite(Number(value)));
+    const axes = predictedField.test(filter.field) ? ["columns", "rows"] as const : ["rows", "columns"] as const;
+    for (const axis of axes) {
+      const matching = labels[axis].flatMap((label, index) => values.includes(label) ? [index] : []);
+      if (!matching.length) continue;
+      result[axis] = result[axis]?.filter(index => matching.includes(index)) ?? matching;
+      break;
+    }
+  }
+  return result;
+}
+export function narrowMatrix(matrix: MatrixObservation, { rows, columns }: { rows?: number[]; columns?: number[] }): MatrixObservation {
+  if (!rows && !columns) return matrix;
+  const pick = <T,>(items: T[], indexes?: number[]) => indexes ? indexes.map(index => items[index]) : items;
+  return { ...matrix, values: pick(matrix.values, rows).map(row => pick(row, columns)), row_labels: matrix.row_labels && pick(matrix.row_labels, rows), column_labels: matrix.column_labels && pick(matrix.column_labels, columns) };
+}
+
 /** Whether the filters set in other widgets change what this one shows. `columns` is undefined while its table loads. */
-export function widgetIsFiltered(widget: DashboardWidget, sources: NumericSource[], columns: readonly string[] | undefined, filters: DashboardFilter[]) {
+export function widgetIsFiltered(widget: DashboardWidget, sources: NumericSource[], columns: readonly string[] | undefined, filters: DashboardFilter[], matrix?: MatrixObservation) {
+  if (matrix && matrixTypes.has(widget.type)) { const { rows, columns: chosen } = matrixSelection(widget, matrix, filters); return !!rows || !!chosen; }
   const own = widget.sources.flatMap(reference => sources.filter(item => seriesID(item) === seriesID(reference)));
   return filters.some(filter => {
     if (filter.origin === widget.id) return true;
+    if (filter.scope === "step" && tableTypes.has(widget.type)) return !columns || columns.includes("step");
     if (filter.scope === "column") return tableTypes.has(widget.type) && (!columns || columns.includes(filter.field));
     if (filter.scope === "series") return seriesTypes.has(widget.type) && own.some(item => filter.values?.includes(seriesID(item)));
     return windowTypes.has(widget.type) && (filter.scope === "time" || own.some(item => item.points.some(point => point.step != null)));

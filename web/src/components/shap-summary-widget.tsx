@@ -4,12 +4,12 @@ import {useQuery} from "@tanstack/react-query";
 import {api} from "@/api";
 import {Button} from "@/components/ui/button";
 import type {DashboardWidget} from "@/lib/dashboard-widgets";
-import {sameTable,useTableFilterQuery,withFilters} from "@/lib/use-dashboard-filters";
+import {chartRows,sameTable,useTableFilterQuery,withFilters} from "@/lib/use-dashboard-filters";
 import { linearTicks } from "@/lib/chart-geometry";
 import { formatNumber } from "@/lib/format-number";
 
 export function ShapSummaryWidget({jobID,attemptID,widget,colors=["#2563eb","#dc2626"],onUpdate}:{jobID:string;attemptID:string;widget:DashboardWidget;colors?:readonly string[];onUpdate:(widget:DashboardWidget)=>void}){
-  const source=widget.sources.find(item=>item.kind==="table"),filters=useTableFilterQuery(jobID,attemptID,widget.id,source?.name),key=["job-table",jobID,attemptID,source?.name,"shap-summary",filters],query=useQuery({queryKey:key,queryFn:()=>api.table(jobID,attemptID,source!.name,withFilters("limit=500",filters)),enabled:!!source,staleTime:10_000,placeholderData:sameTable(key)}),table=query.data,mode=widget.shap_mode??"beeswarm";
+  const source=widget.sources.find(item=>item.kind==="table"),filters=useTableFilterQuery(jobID,attemptID,widget.id,source?.name),key=["job-table",jobID,attemptID,source?.name,"shap-summary",filters],query=useQuery({queryKey:key,queryFn:()=>api.table(jobID,attemptID,source!.name,withFilters(chartRows,filters)),enabled:!!source,staleTime:10_000,placeholderData:sameTable(key)}),table=query.data,mode=widget.shap_mode??"beeswarm";
   const host=useRef<HTMLElement>(null),[size,setSize]=useState({width:640,height:380});
   useEffect(()=>{const element=host.current;if(!element)return;const update=()=>{const box=element.getBoundingClientRect();if(box.width>0&&box.height>0)setSize({width:box.width,height:box.height})};update();const observer=new ResizeObserver(update);observer.observe(element);return()=>observer.disconnect()},[query.isLoading]);
   if(query.isLoading)return <ChartSkeleton/>;

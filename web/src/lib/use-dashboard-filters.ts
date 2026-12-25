@@ -32,6 +32,8 @@ export function useTableFilterQuery(jobID: string, attemptID: string, widgetID: 
   const client = useQueryClient(), filters = useDashboardFilters()?.filters;
   return filters?.length ? tableFilterQuery(filters, loadedTableColumns(client, jobID, attemptID, name), widgetID) : "";
 }
+/** Rows a chart asks for: every row of ordinary tables, an even sample in row order of larger ones. */
+export const chartRows = "limit=2000&sample=true";
 export const withFilters = (query: string, filters: string) => filters ? `${query}&${filters}` : query;
 
 /** Keep the last page on screen while filters change, but never one of another table. */

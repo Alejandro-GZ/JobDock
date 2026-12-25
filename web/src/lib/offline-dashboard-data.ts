@@ -25,14 +25,13 @@ export function clearOfflineDashboardSnapshot() {
 export function offlineDashboardTable(attemptID: string, name: string, query: string) {
   const source = snapshot?.attemptID === attemptID ? snapshot.tables[name] : undefined;
   if (!source) return undefined;
-  const params = new URLSearchParams(query), filters = params.getAll("filter"), sort = params.get("sort"), descending = params.get("order") === "desc", absolute = params.get("absolute") === "true";
+  const params = new URLSearchParams(query), filters = params.getAll("filter"), searches = params.getAll("search"), sort = params.get("sort"), descending = params.get("order") === "desc", absolute = params.get("absolute") === "true";
   const offset = nonNegativeInteger(params.get("offset"), 0), limit = Math.max(1, nonNegativeInteger(params.get("limit"), source.items.length || 1));
-  let items = source.items.filter(item => filters.every(filter => {
-    const separator = filter.indexOf("=");
-    if (separator < 1) return true;
-    const key = filter.slice(0, separator), expected = filter.slice(separator + 1).toLocaleLowerCase();
-    return String(item.values[key] ?? "").toLocaleLowerCase().includes(expected);
-  }));
+  const holds = (conditions: string[], matches: (value: string, expected: string) => boolean) => (item: TablePage["items"][number]) => conditions.every(condition => {
+    const separator = condition.indexOf("=");
+    return separator < 1 || matches(String(item.values[condition.slice(0, separator)] ?? ""), condition.slice(separator + 1));
+  });
+  let items = source.items.filter(holds(filters, (value, expected) => value === expected)).filter(holds(searches, (value, expected) => value.toLocaleLowerCase().includes(expected.toLocaleLowerCase())));
   const shared = parseTableFilters(params), known = new Set(source.columns.map(column => column.name));
   items = items.filter(item => rowMatches(item, shared.filter(filter => known.has(filter.field))));
   if (sort) items = [...items].sort((left, right) => compare(left.values[sort], right.values[sort], absolute) * (descending ? -1 : 1));

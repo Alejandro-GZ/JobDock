@@ -6,7 +6,7 @@ import { api } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { NumericWidgetSource } from "@/components/widget-data-editor";
-import { filterID, tableFilterQuery, type DashboardFilter, type FilterTarget } from "@/lib/dashboard-filters";
+import { columnTarget, filterID, tableFilterQuery, type DashboardFilter, type FilterTarget } from "@/lib/dashboard-filters";
 import type { DashboardWidget } from "@/lib/dashboard-widgets";
 import { loadedTableColumns, sameTable, useDashboardFilters, withFilters } from "@/lib/use-dashboard-filters";
 import type { TableColumn } from "@/types";
@@ -32,7 +32,7 @@ function TableSlicer({ jobID, attemptID, widget }: Props) {
   const filters = tableFilterQuery(context?.filters ?? [], columns?.map(item => item.name) ?? loadedTableColumns(client, jobID, attemptID, source.name), undefined, column?.name);
   const key = ["job-table", jobID, attemptID, source.name, "values", column?.name, filters];
   const values = useQuery({ queryKey: key, queryFn: () => api.tableValues(jobID, attemptID, source.name, column!.name, withFilters(`limit=${listed}`, filters)), enabled: !!column, staleTime: 10_000, placeholderData: (previous, query) => query?.queryKey[5] === column?.name ? sameTable(key)(previous, query) : undefined });
-  const target = { scope: "column" as const, field: column?.name ?? "" }, title = widget.title || target.field || source.name;
+  const target = columnTarget(column?.name ?? "", column?.type === "number" || column?.type === "integer"), title = widget.title || column?.name || source.name;
   if (columns && !column || values.isError) return <Frame title={title}><Message alert={values.isError}>{values.isError ? "The values could not be loaded." : "This table has no columns."}</Message></Frame>;
   if (!values.data) return <TableSkeleton label="Loading slicer" rows={4} className="h-full"/>;
   if (values.data.type === "number" || values.data.type === "integer") return <Frame title={title} target={target}>

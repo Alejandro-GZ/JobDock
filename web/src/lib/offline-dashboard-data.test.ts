@@ -8,7 +8,7 @@ describe("offline dashboard data",()=>{
 
   it("serves filtered, sorted and paginated embedded table rows",()=>{
     configureOfflineDashboardSnapshot({attemptID:"attempt-1",tables:{features:table},logFragments:[]});
-    const page=offlineDashboardTable("attempt-1","features","filter=feature%3Di&sort=importance&absolute=true&order=desc&limit=1");
+    const page=offlineDashboardTable("attempt-1","features","search=feature%3Di&sort=importance&absolute=true&order=desc&limit=1");
     expect(page?.total).toBe(2);
     expect(page?.items.map(item=>item.values.feature)).toEqual(["income"]);
     expect(page?.next_cursor).toBe(2);

@@ -27,7 +27,7 @@ import { createDashboardWidget, defaultDashboardWidgets, maxDashboardWidgets, re
 import { effectiveColors, gradientFromColors, paletteByRef, supportsGradient } from "@/lib/dashboard-palettes";
 import { DashboardFilterBar } from "@/components/dashboard-filter-bar";
 import type { PlotInteraction } from "@/components/observation-plot";
-import { filterNumericSources, removeFilter, setFilter, toggleFilterValue, widgetIsFiltered, type DashboardFilter } from "@/lib/dashboard-filters";
+import { filterNumericSources, matrixSelection, narrowMatrix, removeFilter, setFilter, toggleFilterValue, widgetIsFiltered, type DashboardFilter } from "@/lib/dashboard-filters";
 import { DashboardFilters, loadedTableColumns, useDashboardFilters, type DashboardFilterContext } from "@/lib/use-dashboard-filters";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -230,11 +230,11 @@ export function ObservabilityDashboard({ jobID, attemptID, ready, numericSources
           {ordered.map(widget => {
             const warning = sourceWarnings.find(item => item.widgetID === widget.id || widget.sources.some(source => item.source === `${source.kind}:${source.name}`));
             return <div key={widget.id} data-widget-id={widget.id} data-widget-type={widget.type} data-position={`${widget.position.x},${widget.position.y}`} data-size={`${widget.size.columns}x${widget.size.rows}`} data-layout-motion={editMode && !reduced && !dragging && !resizing ? "enabled" : "disabled"} className={cn("group/tile relative min-h-0 min-w-0", editMode && selectedID === widget.id && "z-10")}>
-              {warning && <span role="note" title={warning.message} className="absolute right-1 top-1 z-40 grid size-5 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300"><TriangleAlert className="size-3.5"/><span className="sr-only">Export note: {warning.message}</span></span>}
+              {warning && <span role="note" title={warning.message} className="absolute right-0 top-0 z-40 grid size-4 place-items-center rounded-bl-md rounded-tr-md bg-amber-500/20 text-amber-600 dark:text-amber-300"><TriangleAlert className="size-3"/><span className="sr-only">Export note: {warning.message}</span></span>}
               {editMode ? <EditWidgetShell widget={widget} selected={selectedID === widget.id} appearanceDrag={appearanceDrag} paintTarget={paintTarget}
                   onSelect={() => setSelectedID(widget.id)} onConfigure={tab => configure(widget.id, tab)} onDuplicate={() => duplicate(widget.id)} onRemove={() => remove(widget.id)}
                   onNudge={(dx, dy, resize) => { const next = arrangeDashboardWidgets(widgets, widget.id, resize ? { w: Math.min(12 - widget.position.x, widget.size.columns + dx), h: widget.size.rows + dy } : { x: widget.position.x + dx, y: widget.position.y + dy }); if (!sameLayout(widgets, next)) commit(next, `nudge:${widget.id}`); }}>{view(widget)}</EditWidgetShell>
-                : <>{view(widget)}{compactEdit ? <CompactEditActions type={widget.type} name={widget.title || widgetLabel(widget.type)} onConfigure={tab => { setInspectorTab(tab); setConfiguringID(widget.id); }}/> : !embedded && <WidgetViewActions widget={timeRange && temporalWidget(widget.type) ? { ...widget, time_range: timeRange } : widget} numericSources={numericSources} filters={activeFilters} onExpand={() => setExpandedID(widget.id)}/>}{activeFilters.length > 0 && widget.type !== "slicer" && <UnfilteredNote jobID={jobID} attemptID={attemptID} widget={widget} numericSources={numericSources} filters={activeFilters}/>}</>}
+                : <>{view(widget)}{compactEdit ? <CompactEditActions type={widget.type} name={widget.title || widgetLabel(widget.type)} onConfigure={tab => { setInspectorTab(tab); setConfiguringID(widget.id); }}/> : !embedded && <WidgetViewActions widget={timeRange && temporalWidget(widget.type) ? { ...widget, time_range: timeRange } : widget} numericSources={numericSources} filters={activeFilters} onExpand={() => setExpandedID(widget.id)}/>}{activeFilters.length > 0 && widget.type !== "slicer" && <UnfilteredNote jobID={jobID} attemptID={attemptID} widget={widget} numericSources={numericSources} matrices={matrices} filters={activeFilters}/>}</>}
             </div>;
           })}
         </DashboardGrid>
@@ -319,10 +319,10 @@ function WidgetViewActions({ widget, numericSources, filters, onExpand }: { widg
     </div>;
 }
 /** Says so when no active filter reaches a widget, instead of leaving it looking filtered. */
-function UnfilteredNote({ jobID, attemptID, widget, numericSources, filters }: { jobID: string; attemptID: string; widget: DashboardWidget; numericSources: NumericWidgetSource[]; filters: DashboardFilter[] }) {
+function UnfilteredNote({ jobID, attemptID, widget, numericSources, matrices, filters }: { jobID: string; attemptID: string; widget: DashboardWidget; numericSources: NumericWidgetSource[]; matrices: MatrixObservation[]; filters: DashboardFilter[] }) {
     const table = widget.sources.find(item => item.kind === "table");
     if (table) return <UnfilteredTableNote jobID={jobID} attemptID={attemptID} name={table.name} widget={widget} filters={filters}/>;
-    return widgetIsFiltered(widget, numericSources, undefined, filters) ? null : <UnfilteredMark/>;
+    return widgetIsFiltered(widget, numericSources, undefined, filters, matrices.find(item => item.name === widget.sources[0]?.name)) ? null : <UnfilteredMark/>;
 }
 function UnfilteredTableNote({ jobID, attemptID, name, widget, filters }: { jobID: string; attemptID: string; name: string; widget: DashboardWidget; filters: DashboardFilter[] }) {
     return widgetIsFiltered(widget, [], loadedTableColumns(useQueryClient(), jobID, attemptID, name), filters) ? null : <UnfilteredMark/>;
@@ -383,12 +383,12 @@ function LoadedDashboardWidget({ jobID, attemptID, widget, numericSources, sourc
     if (widget.type === "confusion_matrix" && source) {
         const matrix = matrices.find(item => item.name === source.name);
         if (matrix)
-            return <ConfusionMatrixWidget matrix={matrix} initialMode={effectiveAppearance?.matrix_mode} appearance={effectiveAppearance}/>;
+            return <ConfusionMatrixWidget matrix={matrix} selection={matrixSelection(widget, matrix, shared?.filters ?? noFilters)} initialMode={effectiveAppearance?.matrix_mode} appearance={effectiveAppearance}/>;
     }
     if ((widget.type === "heatmap" || widget.type === "correlation_heatmap") && source) {
         const matrix = matrices.find(item => item.name === source.name);
         if (matrix && (widget.type === "heatmap" && matrix.matrix_type === "heatmap" || widget.type === "correlation_heatmap" && matrix.matrix_type === "correlation"))
-            return <HeatmapWidget matrix={matrix} correlation={widget.type === "correlation_heatmap"} appearance={effectiveAppearance}/>;
+            return <HeatmapWidget matrix={narrowMatrix(matrix, matrixSelection(widget, matrix, shared?.filters ?? noFilters))} correlation={widget.type === "correlation_heatmap"} appearance={effectiveAppearance}/>;
     }
     if (widget.type === "histogram" || widget.type === "boxplot" || widget.type === "violin") {
         const names = new Set(widget.sources.filter(item => item.kind === "distribution").map(item => item.name)), items = distributions.filter(item => names.has(item.name));

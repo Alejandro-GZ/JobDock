@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { filterDescription, filterNumericSources, parseTableFilters, removeFilter, rowMatches, setFilter, tableFilterQuery, toggleFilterValue, widgetIsFiltered, type DashboardFilter } from "./dashboard-filters";
+import { columnTarget, filterDescription, filterNumericSources, matrixSelection, narrowMatrix, parseTableFilters, removeFilter, rowMatches, setFilter, tableFilterQuery, toggleFilterValue, widgetIsFiltered, type DashboardFilter } from "./dashboard-filters";
+import type { MatrixObservation } from "@/types";
 import { restoreDashboardWidgets, type DashboardWidget, type DashboardWidgetType } from "./dashboard-widgets";
 import { clearOfflineDashboardSnapshot, configureOfflineDashboardSnapshot, offlineDashboardTable, offlineDashboardTableValues } from "./offline-dashboard-data";
 
@@ -50,12 +51,44 @@ describe("dashboard filters", () => {
   it("leaves a widget whole when a filter cannot apply to it", () => {
     const step: DashboardFilter = { scope: "step", field: "", origin: "other", min: 0, max: 0 }, other: DashboardFilter = { scope: "series", field: "", origin: "other", values: ["metric:f1"] };
     expect(filterNumericSources(widget("lineplot"), [series("loss", false)], [step, other]).sources[0].points).toHaveLength(4);
-    expect(filterNumericSources(widget("kpi"), [series("loss")], [step]).sources[0].points).toHaveLength(4);
+    expect(filterNumericSources(widget("kpi"), [{ ...series("loss", false), summary: { last: 3 } }], [step]).sources[0]).toMatchObject({ summary: { last: 3 } });
     expect(filterNumericSources(widget("lineplot", "other"), [series("loss")], [step]).sources[0].points).toHaveLength(4);
     expect(widgetIsFiltered(widget("lineplot"), [series("loss", false)], undefined, [step, other])).toBe(false);
     expect(widgetIsFiltered(widget("lineplot"), [series("loss")], undefined, [step])).toBe(true);
     expect(widgetIsFiltered(widget("data_grid"), [], ["score"], [{ ...column, values: ["cat"] }])).toBe(false);
     expect(widgetIsFiltered(widget("data_grid"), [], ["class"], [{ ...column, values: ["cat"] }])).toBe(true);
+  });
+  it("recalculates a figure from the chosen steps", () => {
+    const step: DashboardFilter = { scope: "step", field: "", origin: "other", min: 0, max: 10 };
+    const [source] = filterNumericSources(widget("kpi"), [{ ...series("loss"), summary: { last: 3 } }], [step]).sources;
+    expect(source.summary).toBeUndefined();
+    expect(source.points.map(point => point.value)).toEqual([0, 1]);
+    expect(widgetIsFiltered(widget("gauge"), [series("loss")], undefined, [step])).toBe(true);
+  });
+  it("treats a step column and the steps of a series as one filter", () => {
+    const step: DashboardFilter = { scope: "step", field: "", origin: "plot", min: 1, max: 2 };
+    expect(new URLSearchParams(tableFilterQuery([step], ["step", "loss"])).getAll("range")).toEqual(["step=1,2"]);
+    expect(tableFilterQuery([step], ["step"], undefined, "step")).toBe("");
+    expect(tableFilterQuery([step], ["loss"])).toBe("");
+    expect([1, 3, null, "one"].map(value => rowMatches({ values: { step: value } }, [step]))).toEqual([true, false, false, true]);
+    expect(columnTarget("step", true)).toEqual({ scope: "step", field: "" });
+    expect(columnTarget("step", false)).toEqual({ scope: "column", field: "step" });
+    expect(widgetIsFiltered(widget("data_grid"), [], ["step"], [step])).toBe(true);
+    expect(widgetIsFiltered(widget("data_grid"), [], ["loss"], [step])).toBe(false);
+  });
+  it("narrows a matrix by its labels, but not by numbers that mean something else", () => {
+    const matrix = { id: "m", name: "confusion", matrix_type: "confusion", labels: ["cat", "dog", "1"], values: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] } as unknown as MatrixObservation;
+    const pick = (field: string, ...values: string[]) => matrixSelection({ id: "matrix" }, matrix, [{ scope: "column", field, origin: "pie", values }]);
+    expect(pick("actual", "dog")).toEqual({ rows: [1] });
+    expect(pick("predicted_class", "dog", "cat")).toEqual({ columns: [0, 1] });
+    expect(pick("fold", "1")).toEqual({});
+    expect(pick("class", "1")).toEqual({ rows: [2] });
+    expect(pick("class", "bird")).toEqual({});
+    expect(matrixSelection({ id: "pie" }, matrix, [{ ...column, values: ["cat"] }])).toEqual({});
+    const heatmap = { ...matrix, labels: undefined, row_labels: ["a", "b", "c"], column_labels: ["x", "y", "z"] } as MatrixObservation;
+    const narrowed = narrowMatrix(heatmap, matrixSelection({ id: "matrix" }, heatmap, [{ scope: "column", field: "axis", origin: "pie", values: ["y"] }]));
+    expect([narrowed.values, narrowed.column_labels, narrowed.row_labels]).toEqual([[[2], [5], [8]], ["y"], ["a", "b", "c"]]);
+    expect(widgetIsFiltered(widget("confusion_matrix"), [], undefined, [{ ...column, values: ["cat"] }], matrix)).toBe(true);
   });
   it("describes filters briefly", () => {
     expect(filterDescription({ ...column, values: ["a", "b", "c", "d"] })).toBe("a, b and 2 more");
@@ -80,6 +113,8 @@ describe("filters in an offline report", () => {
     const page = offlineDashboardTable("attempt", "predictions", "limit=10&any=class%3Ddog&range=score%3D%2C0.85&any=split%3Dtrain");
     expect(page?.items.map(item => item.cursor)).toEqual([2]);
     expect(page?.filtered_by).toEqual(["class", "score"]);
+    expect(offlineDashboardTable("attempt", "predictions", "search=class%3DDO")?.total).toBe(2);
+    expect(offlineDashboardTable("attempt", "predictions", "filter=class%3Ddo")?.total).toBe(0);
     expect(offlineDashboardTableValues("attempt", "predictions", "class", "limit=1")).toMatchObject({ items: [{ value: "dog", count: 2 }], total: 2 });
     expect(offlineDashboardTableValues("attempt", "predictions", "score", "any=class%3Ddog")).toMatchObject({ min: .8, max: .9, items: [] });
     expect(offlineDashboardTableValues("attempt", "predictions", "missing", "")).toBeUndefined();
